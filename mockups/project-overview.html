@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cc_fraud · MLOps Manager (mock)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F6F7F9;
+    --surface: #FFFFFF;
+    --ink: #17202B;
+    --slate: #5C6878;
+    --faint: #8A94A3;
+    --rule: #DDE1E7;
+    --lava: #E8422A;
+    --lava-soft: #FDECE8;
+    --live: #138A5E;
+    --live-soft: #E3F4EC;
+    --amber: #B7791F;
+    --amber-soft: #FBF1DF;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--paper);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--lava); outline-offset: 2px; border-radius: 4px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ── Shell ── */
+  .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  .side {
+    border-right: 1px solid var(--rule);
+    padding: 20px 14px;
+    display: flex; flex-direction: column; gap: 24px;
+    background: var(--paper);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 600; font-size: 15px; }
+  .brand-mark { width: 22px; height: 22px; }
+  .side h2 { font-size: 12px; font-weight: 500; color: var(--faint); margin: 0 8px 6px; }
+  .proj {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; text-align: left; padding: 7px 8px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--ink);
+  }
+  .proj:hover { background: #ECEEF2; }
+  .proj[aria-current="page"] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 500; }
+  .proj .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .proj .dot.live { background: var(--live); }
+  .side-new { margin-top: 4px; color: var(--slate); }
+
+  main { padding: 28px 40px 64px; max-width: 1240px; }
+
+  /* ── Project header ── */
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  .head h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; }
+  .head p { margin: 0; color: var(--slate); max-width: 62ch; }
+  .uc { margin-top: 10px; display: inline-flex; gap: 6px; align-items: center; color: var(--slate); }
+  .copy { border: 0; background: transparent; color: var(--faint); padding: 2px 4px; border-radius: 4px; }
+  .copy:hover { color: var(--ink); background: #ECEEF2; }
+  .actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .btn { border-radius: 6px; padding: 8px 14px; font-weight: 500; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); }
+  .btn:hover { border-color: #C5CBD4; }
+  .btn.primary { background: var(--lava); border-color: var(--lava); color: #fff; }
+  .btn.primary:hover { background: #D23A23; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--slate); }
+  .btn.ghost:hover { background: #ECEEF2; color: var(--ink); }
+  .btn.danger { color: #B42318; }
+  .btn.danger-solid { background: #B42318; border-color: #B42318; color: #fff; }
+
+  /* ── Asset inventory: one strip, five independent segments (no order implied) ── */
+  .inventory {
+    margin: 28px 0 36px;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    background: var(--surface); border: 1px solid var(--rule); border-radius: 10px;
+  }
+  .asset {
+    text-align: left; border: 0; background: transparent; color: inherit;
+    padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 2px;
+    border-left: 1px solid var(--rule);
+  }
+  .asset:first-child { border-left: 0; border-radius: 10px 0 0 10px; }
+  .asset:last-child { border-radius: 0 10px 10px 0; }
+  .asset:hover { background: #FAFBFC; }
+  .asset[aria-current="true"] { box-shadow: inset 0 -2px 0 var(--lava); }
+  .asset .kind { display: flex; justify-content: space-between; align-items: center; color: var(--slate); font-size: 13px; }
+  .asset .big { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .asset .sub { color: var(--slate); font-size: 13px; }
+  .asset.empty .big { color: var(--faint); font-weight: 500; font-size: 16px; margin-top: 10px; }
+  .asset .go { margin-top: 8px; color: var(--lava); font-weight: 500; font-size: 13px; }
+  .pip { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
+  .pip.ok { background: var(--live); } .pip.warn { background: var(--amber); }
+
+  /* ── Content grid ── */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+  section h3 { font-size: 16px; font-weight: 600; margin: 0; }
+  .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .sec-head .meta { color: var(--slate); font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+  th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--slate); padding: 10px 14px; border-bottom: 1px solid var(--rule); background: #FAFBFC; }
+  td:nth-child(4) { white-space: nowrap; }
+  td { padding: 12px 14px; border-bottom: 1px solid #EEF0F3; vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #FAFBFC; }
+  tr.champ td:first-child { box-shadow: inset 3px 0 0 var(--lava); }
+  .run-name { font-weight: 500; }
+  .run-sub { color: var(--faint); font-size: 12.5px; }
+  .auc { display: flex; align-items: center; gap: 10px; }
+  .auc-bar { width: 72px; height: 6px; background: #EEF0F3; border-radius: 3px; overflow: hidden; }
+  .auc-bar span { display: block; height: 100%; background: var(--ink); }
+  .champ .auc-bar span { background: var(--lava); }
+  .row-actions { display: flex; gap: 2px; justify-content: flex-end; opacity: 0; transition: opacity .12s; }
+  tr:hover .row-actions, tr:focus-within .row-actions { opacity: 1; }
+  .row-actions .btn { padding: 4px 8px; font-size: 13px; }
+
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .status.ok { color: var(--live); }
+  .status.warn { color: var(--amber); }
+  .status.muted { color: var(--faint); }
+  .status.run { color: #2B5FD9; }
+  .status.run::before { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .alias { font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border-radius: 4px; background: var(--lava-soft); color: #A8301E; }
+  .alias.plain { background: #EEF0F3; color: var(--slate); }
+
+  /* ── Live panel ── */
+  .live-panel { display: flex; flex-direction: column; gap: 28px; }
+  .block { padding-top: 16px; border-top: 1px solid var(--rule); }
+  .block:first-child { border-top: 0; padding-top: 0; }
+  .block h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; }
+  dt { color: var(--slate); }
+  dd { margin: 0; text-align: right; }
+  .spark { margin-top: 12px; }
+  .spark svg { display: block; width: 100%; height: 44px; }
+  .spark-cap { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin-top: 4px; }
+  .callout { background: var(--amber-soft); border-radius: 6px; padding: 10px 12px; font-size: 13px; color: #6B4A12; }
+  .callout button { margin-top: 6px; padding: 0; border: 0; background: transparent; color: #6B4A12; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+  /* ── Dialog + toast ── */
+  dialog { border: 0; border-radius: 10px; padding: 24px; width: min(440px, 92vw); box-shadow: 0 20px 50px rgba(23,32,43,.22); color: var(--ink); }
+  dialog::backdrop { background: rgba(23,32,43,.35); }
+  dialog h3 { margin: 0 0 8px; font-size: 17px; }
+  dialog p { margin: 0 0 20px; color: var(--slate); }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 16px); opacity: 0;
+    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13.5px;
+    transition: opacity .2s, transform .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .mock-note { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: var(--faint); }
+
+  @media (max-width: 1000px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; }
+    .side { display: none; }
+    main { padding: 20px; }
+    .head { flex-direction: column; }
+    .inventory { grid-template-columns: 1fr 1fr; }
+    .asset { border-left: 0; border-top: 1px solid var(--rule); }
+    .row-actions { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<span class="mock-note">Static mock with sample data</span>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="4" cy="12" r="3" fill="#17202B"/><circle cx="12" cy="12" r="3" fill="#17202B"/><circle cx="20" cy="12" r="3" fill="#E8422A"/>
+        <path d="M7 12h2M15 12h2" stroke="#17202B" stroke-width="2"/>
+      </svg>
+      MLOps Manager
+    </div>
+    <nav aria-label="Projects">
+      <h2>Projects</h2>
+      <button class="proj" aria-current="page">cc_fraud <span class="dot live" title="Serving"></span></button>
+      <button class="proj">phishing_defense <span class="dot live" title="Serving"></span></button>
+      <button class="proj">churn_retail <span class="dot" title="Not deployed"></span></button>
+      <button class="proj side-new">New project</button>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="head">
+      <div>
+        <h1>cc_fraud</h1>
+        <p>Flags likely-fraudulent card transactions at authorization time, using customer and merchant history.</p>
+        <div class="uc mono">serverless_stable_77rg2n_catalog.credit_card_fraud_demo
+          <button class="copy" data-copy="serverless_stable_77rg2n_catalog.credit_card_fraud_demo" aria-label="Copy schema path">Copy</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn ghost">Settings</button>
+        <button class="btn primary" id="trainBtn">Train new run</button>
+      </div>
+    </header>
+
+    <nav class="inventory" aria-label="What's in this project">
+      <button class="asset" title="Entity keys, observation time and label: the rows features get joined onto">
+        <span class="kind">Training spines <span class="pip ok"></span></span>
+        <span class="big">2</span>
+        <span class="sub">Card present, card not present</span>
+      </button>
+      <button class="asset" aria-current="true">
+        <span class="kind">Training specs <span class="pip warn" title="1 failed run"></span></span>
+        <span class="big">3</span>
+        <span class="sub">13 runs, 1 failed</span>
+      </button>
+      <button class="asset">
+        <span class="kind">Models <span class="pip ok"></span></span>
+        <span class="big">0.962</span>
+        <span class="sub">Best AUC, v4 is champion</span>
+      </button>
+      <button class="asset">
+        <span class="kind">Online endpoints <span class="pip ok"></span></span>
+        <span class="big">1</span>
+        <span class="sub">cc-fraud serving v3</span>
+      </button>
+      <button class="asset empty">
+        <span class="kind">Batch scoring <span class="pip"></span></span>
+        <span class="big">None yet</span>
+        <span class="go">Set up</span>
+      </button>
+    </nav>
+
+    <div class="grid">
+      <section aria-labelledby="runs-h">
+        <div class="sec-head">
+          <h3 id="runs-h">Training runs</h3>
+          <span class="meta">cc_fraud_pos_1, on the card present spine</span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Run</th><th>Test AUC</th><th>Status</th><th>Model</th><th><span class="sr-only" style="position:absolute;left:-9999px">Actions</span></th></tr>
+          </thead>
+          <tbody>
+            <tr class="champ">
+              <td><div class="run-name">Added zip distance</div><div class="run-sub">Run 4, 2 h ago</div></td>
+              <td><div class="auc num"><span>0.962</span><span class="auc-bar"><span style="width:96.2%"></span></span></div></td>
+              <td><span class="status ok">Succeeded</span></td>
+              <td><span class="num">v4</span> <span class="alias">champion</span></td>
+              <td><div class="row-actions"><button class="btn ghost">Open in MLflow</button><button class="btn ghost danger" data-delete="Run 4">Delete</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="run-name">Added merchant risk</div><div class="run-sub">Run 3, yesterday</div></td>
+              <td><div class="auc num"><span>0.941</span><span class="auc-bar"><span style="width:94.1%"></span></span></div></td>
+              <td><span class="status ok">Succeeded</span></td>
+              <td><span class="num">v3</span> <span class="alias plain">serving</span></td>
+              <td><div class="row-actions"><button class="btn ghost" data-promote="v3">Make champion</button><button class="btn ghost danger" data-delete="Run 3">Delete</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="run-name">Customer history</div><div class="run-sub">Run 2, Nov 26</div></td>
+              <td><div class="auc num"><span>0.903</span><span class="auc-bar"><span style="width:90.3%"></span></span></div></td>
+              <td><span class="status ok">Succeeded</span></td>
+              <td><span class="num">v2</span></td>
+              <td><div class="row-actions"><button class="btn ghost" data-promote="v2">Make champion</button><button class="btn ghost danger" data-delete="Run 2">Delete</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="run-name">Spine columns only</div><div class="run-sub">Run 1, Nov 26</div></td>
+              <td><span class="run-sub">—</span></td>
+              <td><span class="status warn" title="Only Python UDFs are supported">Failed</span></td>
+              <td><span class="run-sub">Not registered</span></td>
+              <td><div class="row-actions"><button class="btn ghost">View error</button><button class="btn ghost danger" data-delete="Run 1">Delete</button></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <aside class="live-panel" aria-label="In production">
+        <div class="block">
+          <h4>Online endpoint <span class="status ok">Ready</span></h4>
+          <dl>
+            <dt>Endpoint</dt><dd class="mono">cc-fraud</dd>
+            <dt>Serving</dt><dd>v3</dd>
+            <dt>Median latency</dt><dd class="num">38 ms</dd>
+            <dt>Requests, 24 h</dt><dd class="num">12,480</dd>
+          </dl>
+          <div class="spark" aria-label="Requests per hour, last 24 hours">
+            <svg viewBox="0 0 240 44" preserveAspectRatio="none" aria-hidden="true">
+              <polyline fill="none" stroke="#17202B" stroke-width="1.5" points="0,34 10,36 20,38 30,37 40,33 50,28 60,22 70,18 80,16 90,14 100,15 110,12 120,10 130,12 140,11 150,14 160,13 170,17 180,20 190,24 200,27 210,30 220,31 230,33 240,30"/>
+            </svg>
+            <div class="spark-cap"><span>24 h ago</span><span>now</span></div>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="callout">
+            v4 scores 0.021 higher than the version you're serving.
+            <br><button id="promoteLive">Roll v4 out to cc-fraud</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <h4>Online features <span class="status run">Syncing</span></h4>
+          <dl>
+            <dt>customer_features</dt><dd>Synced 4 min ago</dd>
+            <dt>merchant_features</dt><dd>Syncing now</dd>
+            <dt>Refresh</dt><dd>Hourly, on the hour</dd>
+          </dl>
+        </div>
+
+        <div class="block">
+          <h4>Batch scoring <span class="status muted">Not scheduled</span></h4>
+          <p style="margin:0 0 10px;color:var(--slate);font-size:13px">Score a table on a schedule and write predictions back to Unity Catalog.</p>
+          <button class="btn">Set up batch scoring</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<dialog id="confirm">
+  <h3 id="confirm-title">Delete run?</h3>
+  <p id="confirm-body">This removes the run from the project. The registered model version stays in Unity Catalog.</p>
+  <div class="row">
+    <button class="btn" value="cancel" id="confirm-cancel">Keep it</button>
+    <button class="btn danger-solid" id="confirm-ok">Delete run</button>
+  </div>
+</dialog>
+<div class="toast" role="status" aria-live="polite" id="toast"></div>
+
+<script>
+  const toast = (msg) => {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+  };
+  const dlg = document.getElementById('confirm');
+  let pending = null;
+  document.querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', () => {
+    pending = b.dataset.delete;
+    document.getElementById('confirm-title').textContent = `Delete ${pending}?`;
+    document.getElementById('confirm-ok').textContent = `Delete ${pending}`;
+    dlg.showModal();
+  }));
+  document.getElementById('confirm-cancel').onclick = () => dlg.close();
+  document.getElementById('confirm-ok').onclick = () => { dlg.close(); toast(`Deleted ${pending}`); };
+  document.querySelectorAll('[data-promote]').forEach(b => b.addEventListener('click', () => toast(`${b.dataset.promote} is now champion`)));
+  document.getElementById('promoteLive').onclick = () => toast('Rolling out v4 to cc-fraud — about 5 minutes');
+  document.getElementById('trainBtn').onclick = () => toast('Run 5 started');
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
+    navigator.clipboard?.writeText(b.dataset.copy); toast('Copied schema path');
+  }));
+  document.querySelectorAll('.asset').forEach(s => s.addEventListener('click', () => {
+    document.querySelectorAll('.asset').forEach(x => x.removeAttribute('aria-current'));
+    s.setAttribute('aria-current', 'true');
+  }));
+</script>
+</body>
+</html>
