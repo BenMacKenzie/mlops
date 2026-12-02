@@ -69,6 +69,13 @@ ALTER TABLE app.run ADD COLUMN IF NOT EXISTS training_table VARCHAR(255);
 ALTER TABLE app.run ADD COLUMN IF NOT EXISTS eval_table VARCHAR(255);
 ALTER TABLE app.run ADD COLUMN IF NOT EXISTS test_table VARCHAR(255);
 ALTER TABLE app.run ALTER COLUMN dataset_id DROP NOT NULL;
+-- Automation groundwork (automation-design.md, phase A): experiment vs automated retrain, and the
+-- time window a run trained/held out on (null for runs that didn't use a time-window split).
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS trigger VARCHAR(16) NOT NULL DEFAULT 'experiment';
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS train_start TIMESTAMP;
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS train_end TIMESTAMP;
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS holdout_start TIMESTAMP;
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS holdout_end TIMESTAMP;
 CREATE TABLE IF NOT EXISTS app.online_table (
   id BIGSERIAL PRIMARY KEY, project_id BIGINT NOT NULL REFERENCES app.project(id) ON DELETE CASCADE,
   source_table VARCHAR(255) NOT NULL, online_table_name VARCHAR(255) NOT NULL,

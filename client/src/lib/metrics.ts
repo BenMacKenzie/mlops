@@ -7,6 +7,7 @@ export type Score = {
   label: 'AUC' | 'RMSE';
   value: number;
   spread: number | null;   // CV standard deviation, when there is one
+  method: 'cv' | 'holdout'; // cross-validated mean vs a held-out evaluation set — not comparable with each other
   higherIsBetter: boolean;
   source: string;          // metric key the value came from
 };
@@ -29,15 +30,18 @@ export function runScore(run: Run, taskType: TrainingSpec['task_type'] | undefin
       const value = num(m[key]);
       if (value === null) continue;
       const spread = key.endsWith('-mean') && c.std ? num(m[c.std]) : null;
-      return { label: c.label, value, spread, higherIsBetter: c.higher, source: key };
+      return { label: c.label, value, spread, method: key.endsWith('-mean') ? 'cv' : 'holdout', higherIsBetter: c.higher, source: key };
     }
   }
   return null;
 }
 
-/** Positive when a beats b (respecting lower-is-better metrics). Null if not comparable. */
+/**
+ * Positive when a beats b (respecting lower-is-better metrics). Null if not comparable: different metrics,
+ * or one is a cross-validated mean and the other a held-out score (different data, different difficulty).
+ */
 export function scoreDelta(a: Score | null, b: Score | null): number | null {
-  if (!a || !b || a.label !== b.label) return null;
+  if (!a || !b || a.label !== b.label || a.method !== b.method) return null;
   return a.higherIsBetter ? a.value - b.value : b.value - a.value;
 }
 

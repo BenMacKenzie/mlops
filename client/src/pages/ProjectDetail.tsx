@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Button } from '@databricks/appkit-ui/react';
-import type { Project, EOL, Run, TrainingSpec, Deployment, BatchDeployment } from '../types';
+import type { Project, EOL, Run, TrainingSpec, Deployment, BatchDeployment, ProjectModelVersions } from '../types';
 import * as api from '../api';
 import type { Page } from '../lib/route';
 import { describeCron } from '../lib/schedule';
-import { formatScore, runScore, scoreDelta } from '../lib/metrics';
+import { formatScore } from '../lib/metrics';
+import { linkVersions } from '../lib/models';
 import { notify, errorMessage } from '../components/feedback';
 import { AssetStrip } from '../components/AssetStrip';
 import type { Asset } from '../components/AssetStrip';
@@ -32,7 +33,7 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
   // Slower (live Databricks calls) — loaded separately so the page doesn't wait on them.
   const [deployments, setDeployments] = useState<Deployment[] | null>(null);
   const [batches, setBatches] = useState<BatchDeployment[] | null>(null);
-  const [aliasesByVersion, setAliasesByVersion] = useState<Record<number, string[]>>({});
+  const [model, setModel] = useState<ProjectModelVersions | null>(null);   // UC versions of the project's model
 
   const load = useCallback(async () => {
     const [p, e, ts, sr] = await Promise.all([
@@ -47,26 +48,21 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
   const loadProduction = useCallback(() => {
     api.getDeployments(projectId).then(setDeployments).catch(() => setDeployments([]));
     api.getBatchDeployments(projectId).then(setBatches).catch(() => setBatches([]));
+    api.getModelVersions(projectId).then(setModel).catch((e) => {
+      notify.error("Couldn't load registered models", errorMessage(e));
+      setModel({ model_name: '', exists: false, versions: [] });
+    });
   }, [projectId]);
 
   useEffect(() => { load().catch((e) => notify.error("Couldn't load this project", errorMessage(e))); }, [load]);
   // The section tabs change deployments/batch jobs themselves; refresh the strip when you move between them.
   useEffect(() => { loadProduction(); }, [loadProduction, tab]);
 
-  const modelName = specRuns.find((r) => r.model_name)?.model_name ?? null;
-  useEffect(() => {
-    if (!modelName) return;
-    api.getModelAliases(modelName).then((info) => {
-      const map: Record<number, string[]> = {};
-      for (const { alias, version } of info.aliases) (map[version] ??= []).push(alias);
-      setAliasesByVersion(map);
-    }).catch(() => setAliasesByVersion({}));
-  }, [modelName, tab]);
 
   const host = specRuns.find((r) => r.databricks_run_url)?.databricks_run_url?.match(/^https?:\/\/[^/]+/)?.[0] ?? '';
   const assets = useMemo(
-    () => buildAssets({ eols, specs: trainingSpecs, runs: specRuns, deployments, batches, aliasesByVersion }),
-    [eols, trainingSpecs, specRuns, deployments, batches, aliasesByVersion],
+    () => buildAssets({ eols, specs: trainingSpecs, runs: specRuns, deployments, batches, model }),
+    [eols, trainingSpecs, specRuns, deployments, batches, model],
   );
 
   if (!project) return <div className="py-8 text-center text-muted-foreground">Loading…</div>;
@@ -97,8 +93,8 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
       </div>
 
       {tab === 'overview' && (
-        <ModelsView specs={trainingSpecs} runs={specRuns} deployments={deployments} batches={batches}
-          aliasesByVersion={aliasesByVersion} host={host} onOpen={open} />
+        <ModelsView model={model} specs={trainingSpecs} runs={specRuns} eols={eols}
+          deployments={deployments} batches={batches} host={host} onOpen={open} />
       )}
       {tab === 'eols' && <EOLsTab projectId={projectId} eols={eols} reload={load} />}
       {tab === 'training' && <TrainingSpecTab projectId={projectId} eols={eols} specs={trainingSpecs} runs={specRuns} reload={load} />}
@@ -109,21 +105,18 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
 }
 
 // ── What the strip says about each part of the project ──
-function buildAssets({ eols, specs, runs, deployments, batches, aliasesByVersion }: {
+function buildAssets({ eols, specs, runs, deployments, batches, model }: {
   eols: EOL[]; specs: Spec[]; runs: Run[];
   deployments: Deployment[] | null; batches: BatchDeployment[] | null;
-  aliasesByVersion: Record<number, string[]>;
+  model: ProjectModelVersions | null;
 }): Asset[] {
-  const specById = new Map(specs.map((s) => [s.id, s]));
   const failed = runs.filter((r) => r.status === 'FAILED').length;
   const running = runs.filter((r) => r.status === 'RUNNING').length;
   const pending = runs.filter((r) => r.status === 'PENDING').length;
 
-  const scored = runs
-    .map((r) => ({ run: r, score: runScore(r, r.training_spec_id ? specById.get(r.training_spec_id)?.task_type : undefined) }))
-    .filter((x) => x.score);
-  const best = [...scored].sort((a, b) => scoreDelta(b.score, a.score) ?? 0)[0];
-  const championVersion = Number(Object.entries(aliasesByVersion).find(([, as]) => as.some((a) => a.toLowerCase() === 'champion'))?.[0]) || null;
+  // Models = what's registered in Unity Catalog, led by the champion.
+  const versions = linkVersions({ model, runs, specs, eols, deployments, batches });
+  const champion = versions.find((v) => v.mv.aliases.some((a) => a.toLowerCase() === 'champion')) ?? versions[0];
 
   const listNames = (names: string[]) =>
     names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
@@ -150,11 +143,12 @@ function buildAssets({ eols, specs, runs, deployments, batches, aliasesByVersion
     },
     {
       tab: 'overview', title: 'Models',
-      value: best?.score ? formatScore(best.score) : null,
-      detail: best?.score
-        ? `Best ${best.score.label}${championVersion ? `, v${championVersion} is champion` : best.run.model_version ? `, v${best.run.model_version}` : ', not registered'}`
-        : 'Train a run to compare models',
-      tone: best ? 'live' : 'idle', toneLabel: best ? 'Models trained' : 'None yet',
+      value: versions.length ? plural(versions.length, 'version') : null,
+      detail: model === null ? 'Checking…'
+        : !champion ? 'Register a run to add one'
+        : `v${champion.mv.version}${champion.mv.aliases.length ? ` @${champion.mv.aliases[0]}` : ''}${champion.score ? `, ${champion.score.label} ${formatScore(champion.score)}` : ''}`,
+      tone: versions.length ? 'live' : 'idle', toneLabel: versions.length ? 'Registered in Unity Catalog' : 'None registered',
+      hint: 'Versions of this project\'s model registered in Unity Catalog',
     },
     {
       tab: 'deployment', title: 'Online endpoints',

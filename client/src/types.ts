@@ -77,6 +77,12 @@ export interface Run {
   error_message: string | null;
   started_at: string | null;
   ended_at: string | null;
+  // Automation groundwork: experiment vs automated retrain, and the time window used (null = not a time-window split)
+  trigger: 'experiment' | 'automation';
+  train_start: string | null;
+  train_end: string | null;
+  holdout_start: string | null;
+  holdout_end: string | null;
 }
 
 export interface Deployment {
@@ -154,4 +160,21 @@ export interface BatchDeployment {
 export interface ModelAliases {
   aliases: { alias: string; version: number }[];
   versions: number[];
+}
+
+// A version of the project's registered model in Unity Catalog (GET /api/projects/:id/model-versions).
+export interface ModelVersion {
+  version: number;
+  created_at: number | null;     // epoch ms
+  created_by: string | null;
+  mlflow_run_id: string | null;  // links back to an app run for spine/spec lineage
+  status: string | null;
+  comment: string | null;
+  aliases: string[];
+}
+
+export interface ProjectModelVersions {
+  model_name: string;            // catalog.schema.model
+  exists: boolean;               // false until the first version is registered
+  versions: ModelVersion[];
 }

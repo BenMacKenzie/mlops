@@ -2297,6 +2297,41 @@ appkit.server.extend((app) => {
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
+  // Every Unity Catalog version of the project's registered model, newest first, with its aliases and the
+  // MLflow run that produced it. UC is the source of truth for "what models exist"; the client links versions
+  // back to app runs (model_version / mlflow_run_id) for spine + spec lineage.
+  app.get('/api/projects/:id/model-versions', async (req, res) => {
+    try {
+      const p = (await db.query('SELECT catalog, schema, model_name, name FROM app.project WHERE id = $1', [req.params.id])).rows[0];
+      if (!p) { res.status(404).json({ error: 'project not found' }); return; }
+      const modelName = `${p.catalog}.${p.schema}.${ucModelName(p.model_name || p.name)}`;
+      if (!FQN.test(modelName)) { res.json({ model_name: modelName, exists: false, versions: [] }); return; }
+      const m = await databricksApi(req, 'GET', `unity-catalog/models/${ucPath(modelName)}?include_aliases=true`);
+      if (m.error_code) {
+        if (/NOT_FOUND|DOES_NOT_EXIST/.test(m.error_code)) { res.json({ model_name: modelName, exists: false, versions: [] }); return; }
+        throw new Error(m.message);
+      }
+      const v = await databricksApi(req, 'GET', `unity-catalog/models/${ucPath(modelName)}/versions?max_results=100`);
+      if (v.error_code) throw new Error(v.message);
+      const aliasesFor = (n: number) => (m.aliases || []).filter((a: any) => a.version_num === n).map((a: any) => a.alias_name);
+      res.json({
+        model_name: modelName,
+        exists: true,
+        versions: (v.model_versions || [])
+          .map((x: any) => ({
+            version: Number(x.version),
+            created_at: x.created_at ?? null,
+            created_by: x.created_by ?? null,
+            mlflow_run_id: x.run_id ?? null,
+            status: x.status ?? null,
+            comment: x.comment ?? null,
+            aliases: aliasesFor(Number(x.version)),
+          }))
+          .sort((a: any, b: any) => b.version - a.version),
+      });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
   app.put('/api/models/aliases', async (req, res) => {
     try {
       const { name, alias, version } = req.body || {};

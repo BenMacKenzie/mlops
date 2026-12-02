@@ -44,6 +44,8 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
   const emptyForm = { name: '', eol_id: '', task_type: 'classification', split_strategy: 'none', split_method: 'random', eval_pct: '20', seed: '42', parameters: '' };
   const [form, setForm] = useState(emptyForm);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  // Specs whose earlier runs are unfolded (by default only the latest + registered/running runs show)
+  const [showAllRunsFor, setShowAllRunsFor] = useState<Set<number>>(new Set());
   const [eolExpandedFor, setEolExpandedFor] = useState<number | null>(null);
   const [registerError, setRegisterError] = useState('');
   const [registeringId, setRegisteringId] = useState<number | null>(null);
@@ -299,7 +301,16 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
           const eol = eols.find(e => e.id === spec.eol_id);
           const isExpanded = expandedId === spec.id;
           const isLocked = spec.locked ?? spec.run_count > 0;
-          const specRuns = runs.filter(r => r.training_spec_id === spec.id);
+          const specRuns = runs.filter(r => r.training_spec_id === spec.id);   // newest first (server order)
+          const allRunsShown = showAllRunsFor.has(spec.id);
+          const keep = (r: Run, i: number) => i === 0 || !!r.model_version || r.status === 'RUNNING' || r.status === 'PENDING';
+          const visibleRuns = allRunsShown ? specRuns : specRuns.filter(keep);
+          const foldedCount = specRuns.length - specRuns.filter(keep).length;
+          const toggleRuns = () => setShowAllRunsFor(prev => {
+            const next = new Set(prev);
+            if (next.has(spec.id)) next.delete(spec.id); else next.add(spec.id);
+            return next;
+          });
 
           return (
             <div key={spec.id} className="bg-card rounded-lg border">
@@ -400,7 +411,9 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   {/* Runs */}
                   {specRuns.length > 0 && (
                     <div>
-                      <div className="text-xs font-medium text-muted-foreground mb-2">Runs</div>
+                      <div className="text-xs font-medium text-muted-foreground mb-2">
+                        Runs <span className="font-normal text-faint">(latest first{foldedCount > 0 && !allRunsShown ? '; registered and in-progress runs always shown' : ''})</span>
+                      </div>
                       <table className="w-full text-left text-sm">
                         <thead className="bg-subtle">
                           <tr>
@@ -412,9 +425,9 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                           </tr>
                         </thead>
                         <tbody className="divide-y">
-                          {specRuns.map(r => (
+                          {visibleRuns.map(r => (
                             <tr key={r.id} className="hover:bg-subtle">
-                              <td className="px-3 py-2">{r.id}</td>
+                              <td className="px-3 py-2">{r.id}{r.trigger === 'automation' && <span className="ml-1.5 rounded bg-info-soft px-1.5 py-px text-[11px] text-info">retrain</span>}</td>
                               <td className="px-3 py-2">
                                 <StatusBadge status={r.status} />
                                 {r.status === 'RUNNING' && (
@@ -452,6 +465,11 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                           ))}
                         </tbody>
                       </table>
+                      {foldedCount > 0 && (
+                        <button className="mt-2 text-[13px] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" onClick={toggleRuns}>
+                          {allRunsShown ? 'Hide earlier runs' : `Show ${foldedCount} earlier ${foldedCount === 1 ? 'run' : 'runs'}`}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

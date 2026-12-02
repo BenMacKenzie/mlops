@@ -1,4 +1,4 @@
-import type { Project, EOL, FeatureEntry, Run, Deployment, TrainingSpec, DeploymentFeature, BatchDeployment, ModelAliases } from './types';
+import type { Project, EOL, FeatureEntry, Run, Deployment, TrainingSpec, DeploymentFeature, BatchDeployment, ModelAliases, ProjectModelVersions } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -161,6 +161,8 @@ export type BatchRequirements = {
 };
 export const getBatchRequirements = (projectId: number, model: string) =>
   request<BatchRequirements>(`/api/projects/${projectId}/batch-requirements?model=${encodeURIComponent(model)}`);
+export const getModelVersions = (projectId: number) =>
+  request<ProjectModelVersions>(`/api/projects/${projectId}/model-versions`);
 export const getModelAliases = (name: string) =>
   request<ModelAliases>(`/api/models/aliases?name=${encodeURIComponent(name)}`);
 export const setModelAlias = (name: string, alias: string, version: number) =>
