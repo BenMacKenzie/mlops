@@ -1,0 +1,437 @@
+import { useState, useEffect, useRef } from 'react';
+import type { EOL, Run, TrainingSpec } from '../../types';
+import * as api from '../../api';
+import { StatusBadge } from '../../components/StatusBadge';
+import { FeatureSummary, FeatureBuilder } from './features';
+
+// ════════════════════════════════════════════
+//  TRAINING SPEC TAB
+// ════════════════════════════════════════════
+export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
+  projectId: number; eols: EOL[]; specs: (TrainingSpec & { run_count: number; locked?: boolean })[]; runs: Run[]; reload: () => void;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [copyingFromId, setCopyingFromId] = useState<number | null>(null);
+  const emptyForm = { name: '', eol_id: '', task_type: 'classification', split_strategy: 'none', split_method: 'random', eval_pct: '20', seed: '42', parameters: '' };
+  const [form, setForm] = useState(emptyForm);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [eolExpandedFor, setEolExpandedFor] = useState<number | null>(null);
+  const [registerError, setRegisterError] = useState('');
+  const [registeringId, setRegisteringId] = useState<number | null>(null);
+  const [deletingRunId, setDeletingRunId] = useState<number | null>(null);
+  const [renamingId, setRenamingId] = useState<number | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const parseEntityCols = (cols: any): string => {
+    if (Array.isArray(cols)) return cols.join(', ');
+    if (typeof cols === 'string') return cols.replace(/^\{|\}$/g, '');
+    return '';
+  };
+
+  const commitRename = async (specId: number, original: string) => {
+    const next = renameValue.trim();
+    setRenamingId(null);
+    if (!next || next === original) return;
+    try {
+      await api.updateTrainingSpec(specId, { name: next });
+      reload();
+    } catch (e: any) {
+      alert(`Rename failed: ${e.message}`);
+    }
+  };
+
+  // Poll running runs
+  useEffect(() => {
+    const active = runs.filter(r => r.status === 'RUNNING');
+    if (active.length === 0) {
+      if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+      return;
+    }
+    if (pollRef.current) return;
+    pollRef.current = setInterval(async () => {
+      let changed = false;
+      for (const r of active) {
+        try {
+          const updated = await api.checkSpecRunStatus(r.id);
+          if (updated.status !== 'RUNNING') changed = true;
+        } catch { /* ignore */ }
+      }
+      if (changed) reload();
+    }, 10000);
+    return () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } };
+  }, [runs, reload]);
+
+  const submitSpec = async () => {
+    // Parse inside a guard: a bad JSON string used to throw here, outside the try, so the
+    // click silently did nothing.
+    let parameters: any = null;
+    if (form.parameters.trim()) {
+      try { parameters = JSON.parse(form.parameters); }
+      catch (e: any) { alert(`Parameters must be valid JSON (e.g. {"iterations": 100}): ${e.message}`); return; }
+    }
+    const splitConfig = form.split_strategy !== 'none' ? { eval_pct: parseFloat(form.eval_pct), seed: parseInt(form.seed) } : null;
+    const payload = {
+      name: form.name,
+      eol_id: form.eol_id ? parseInt(form.eol_id) : null,
+      task_type: form.task_type as any,
+      split_strategy: form.split_strategy as any,
+      split_method: form.split_strategy !== 'none' ? form.split_method as any : null,
+      split_config: splitConfig,
+      parameters,
+    };
+    try {
+      if (copyingFromId != null) {
+        await api.copyTrainingSpec(copyingFromId, payload as any);
+      } else {
+        await api.createTrainingSpec(projectId, payload);
+      }
+    } catch (e: any) {
+      alert(`Save failed: ${e.message}`);
+      return;
+    }
+    setForm(emptyForm);
+    setShowForm(false);
+    setCopyingFromId(null);
+    reload();
+  };
+
+  const startCopy = (spec: TrainingSpec & { run_count: number; locked?: boolean }) => {
+    setCopyingFromId(spec.id);
+    setForm({
+      name: `${spec.name} (copy)`,
+      eol_id: spec.eol_id != null ? String(spec.eol_id) : '',
+      task_type: spec.task_type,
+      split_strategy: spec.split_strategy,
+      split_method: spec.split_method || 'random',
+      eval_pct: String(spec.split_config?.eval_pct ?? '20'),
+      seed: String(spec.split_config?.seed ?? '42'),
+      parameters: spec.parameters ? JSON.stringify(spec.parameters) : '',
+    });
+    setShowForm(true);
+  };
+
+  const cancelForm = () => {
+    setShowForm(false);
+    setCopyingFromId(null);
+    setForm(emptyForm);
+  };
+
+  const launchRun = async (specId: number) => {
+    try {
+      const run = await api.createSpecRun(specId);
+      await api.launchSpecRun(run.id);
+      reload();
+    } catch (e: any) { alert(`Launch failed: ${e.message}`); }
+  };
+
+  const registerModel = async (runId: number) => {
+    setRegisterError('');
+    setRegisteringId(runId);
+    try {
+      await api.registerModel(runId);
+      await reload();
+    } catch (e: any) { setRegisterError(e.message); }
+    finally { setRegisteringId(null); }
+  };
+
+  const assetLabel: Record<api.RunAsset['kind'], string> = {
+    alias: 'Model alias', model_version: 'Model version', mlflow_run: 'MLflow run', table: 'Table', job: 'Training job',
+  };
+  const describeAssets = (assets: api.RunAsset[], kept: string[]) =>
+    (assets.length ? assets.map(a => `• ${assetLabel[a.kind]}: ${a.name}`).join('\n') : '• (no Databricks assets — app records only)')
+    + (kept.length ? `\n\nKept (shared with other runs):\n${kept.map(k => `• ${k}`).join('\n')}` : '');
+
+  // Delete a training spec, all of its runs, and everything those runs produced.
+  const [deletingSpecId, setDeletingSpecId] = useState<number | null>(null);
+  const deleteSpec = async (spec: TrainingSpec) => {
+    setDeletingSpecId(spec.id);
+    try {
+      const { runs: runIds, assets, blockers, kept, features } = await api.getTrainingSpecDeletePlan(spec.id);
+      if (blockers.length) { alert(`Can't delete spec "${spec.name}":\n\n• ${blockers.join('\n• ')}`); return; }
+      const runsLine = runIds.length ? `${runIds.length} run${runIds.length === 1 ? '' : 's'} (${runIds.join(', ')}) and their assets:` : 'No runs.';
+      if (!confirm(`Delete training spec "${spec.name}"?\n\n${runsLine}\n${runIds.length ? describeAssets(assets, kept) : ''}${features.delete.length ? `\n\nUC features (used by nothing else):\n${features.delete.map(f => `• ${f}`).join('\n')}` : ''}${features.keep.length ? `\n\nUC features kept:\n${features.keep.map(f => `• ${f}`).join('\n')}` : ''}\n\nThe training spine is shared and kept. This can't be undone (MLflow runs are soft-deleted for 30 days).`)) return;
+      await api.deleteTrainingSpec(spec.id);
+    } catch (e: any) { alert(`Delete failed: ${e.message}`); }
+    finally { setDeletingSpecId(null); await reload(); }
+  };
+
+  // Delete a run and everything it owns. Blocked (server-side too) while it's deployed or training.
+  const deleteRun = async (runId: number) => {
+    setDeletingRunId(runId);
+    try {
+      const { assets, blockers, kept } = await api.getRunDeletePlan(runId);
+      if (blockers.length) { alert(`Can't delete run ${runId}:\n\n• ${blockers.join('\n• ')}`); return; }
+      if (!confirm(`Delete run ${runId} and all of its assets?\n\n${describeAssets(assets, kept)}\n\nThis can't be undone (MLflow runs are soft-deleted for 30 days).`)) return;
+      await api.deleteRun(runId);
+    } catch (e: any) {
+      // A proxy error (e.g. 502 during a session refresh) can come back while the server is still deleting —
+      // give it a moment, then reload so the list reflects what actually happened.
+      alert(`Delete may not have completed: ${e.message}\n\nThe list will refresh in a few seconds.`);
+      setTimeout(() => { reload(); }, 4000);
+    }
+    finally { setDeletingRunId(null); await reload(); }
+  };
+
+  const host = runs[0]?.databricks_run_url?.match(/^https?:\/\/[^/]+/)?.[0] || '';
+
+  const formatMetrics = (metrics: Record<string, any> | null) => {
+    if (!metrics) return '-';
+    return Object.entries(metrics).map(([k, v]) => `${k}=${typeof v === 'number' ? v.toFixed(4) : v}`).join(', ');
+  };
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-4">
+        <h2 className="text-lg font-medium">Training Specs</h2>
+        <button onClick={() => showForm ? cancelForm() : setShowForm(true)} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
+          {showForm ? 'Cancel' : 'New Training Spec'}
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="mb-4 p-4 border rounded-lg bg-card">
+          {copyingFromId != null && (
+            <div className="text-sm text-muted-foreground mb-3">
+              Copying from <span className="font-mono">{specs.find(s => s.id === copyingFromId)?.name}</span> — edit fields before saving.
+            </div>
+          )}
+          <div className="grid grid-cols-3 gap-3">
+            <div><label className="block text-sm font-medium mb-1">Name</label><input className="w-full px-3 py-2 border rounded" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. customer_churn_v1" /></div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Training spine</label>
+              <select className="w-full px-3 py-2 border rounded" value={form.eol_id} onChange={e => setForm({ ...form, eol_id: e.target.value })}>
+                <option value="">Select a training spine…</option>
+                {eols.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Task Type</label>
+              <select className="w-full px-3 py-2 border rounded" value={form.task_type} onChange={e => setForm({ ...form, task_type: e.target.value })}>
+                <option value="classification">Classification</option>
+                <option value="regression">Regression</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Split Strategy</label>
+              <select className="w-full px-3 py-2 border rounded" value={form.split_strategy} onChange={e => setForm({ ...form, split_strategy: e.target.value })}>
+                <option value="none">None (CV)</option>
+                <option value="train_eval">Train / Eval</option>
+                <option value="train_eval_test" disabled>Train / Eval / Test (coming soon)</option>
+              </select>
+            </div>
+            {form.split_strategy !== 'none' && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Split Method</label>
+                  <select className="w-full px-3 py-2 border rounded" value={form.split_method} onChange={e => setForm({ ...form, split_method: e.target.value })}>
+                    <option value="random">Random (stratified)</option>
+                    <option value="temporal">Temporal</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Eval % / Seed</label>
+                  <div className="flex gap-2">
+                    <input type="number" className="w-20 px-2 py-2 border rounded" value={form.eval_pct} onChange={e => setForm({ ...form, eval_pct: e.target.value })} />
+                    <input type="number" className="w-20 px-2 py-2 border rounded" value={form.seed} onChange={e => setForm({ ...form, seed: e.target.value })} placeholder="seed" />
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="col-span-3">
+              <label className="block text-sm font-medium mb-1">Parameters (JSON, optional)</label>
+              <input className="w-full px-3 py-2 border rounded font-mono text-sm" value={form.parameters} onChange={e => setForm({ ...form, parameters: e.target.value })} placeholder='{"iterations": 100}' />
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <button onClick={submitSpec} disabled={!form.name.trim() || !form.eol_id}
+              className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-40 disabled:cursor-not-allowed">
+              {copyingFromId != null ? 'Save Copy' : 'Create'}
+            </button>
+            {(!form.name.trim() || !form.eol_id) && (
+              <span className="text-xs text-muted-foreground">
+                Required: {[!form.name.trim() && 'Name', !form.eol_id && 'Training spine'].filter(Boolean).join(' and ')}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {registerError && (
+        <div className="mb-3 p-3 bg-danger-soft border border-destructive/40 rounded text-sm text-destructive flex justify-between items-center">
+          <span>Registration failed: {registerError}</span>
+          <button onClick={() => setRegisterError('')} className="text-destructive hover:text-destructive/80 text-xs ml-4">Dismiss</button>
+        </div>
+      )}
+
+      <div className="space-y-4">
+        {specs.map(spec => {
+          const eol = eols.find(e => e.id === spec.eol_id);
+          const isExpanded = expandedId === spec.id;
+          const isLocked = spec.locked ?? spec.run_count > 0;
+          const specRuns = runs.filter(r => r.training_spec_id === spec.id);
+
+          return (
+            <div key={spec.id} className="bg-card rounded-lg border">
+              {/* Header */}
+              <div className="p-4 flex justify-between items-start">
+                <div className="cursor-pointer flex-1" onClick={() => setExpandedId(isExpanded ? null : spec.id)}>
+                  <h3 className="font-medium">
+                    <span className="text-faint mr-1">{isExpanded ? '▾' : '▸'}</span>
+                    {renamingId === spec.id ? (
+                      <input
+                        autoFocus
+                        className="border rounded px-1 py-0.5 text-sm font-medium"
+                        value={renameValue}
+                        onChange={e => setRenameValue(e.target.value)}
+                        onClick={e => e.stopPropagation()}
+                        onBlur={() => commitRename(spec.id, spec.name)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') { e.preventDefault(); commitRename(spec.id, spec.name); }
+                          if (e.key === 'Escape') { e.preventDefault(); setRenamingId(null); }
+                        }}
+                      />
+                    ) : (
+                      <span
+                        onClick={e => {
+                          if (isLocked) return;
+                          e.stopPropagation();
+                          setRenameValue(spec.name);
+                          setRenamingId(spec.id);
+                        }}
+                        className={isLocked ? '' : 'cursor-text hover:bg-border px-1 rounded'}
+                        title={isLocked ? undefined : 'Click to rename'}
+                      >
+                        {spec.name}
+                      </span>
+                    )}
+                    {isLocked && <span className="ml-2 text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">locked</span>}
+                  </h3>
+                  <div className="text-sm text-muted-foreground ml-4">
+                    Spine: <span className="font-mono">{eol?.name || '—'}</span>
+                    <span className="mx-2">|</span>{spec.task_type}
+                    <span className="mx-2">|</span>{spec.split_strategy === 'none' ? 'CV' : spec.split_strategy.replace('_', '/')}
+                    <span className="mx-2">|</span>{spec.entries.length} {spec.entries.length === 1 ? 'feature' : 'features'}
+                    <span className="mx-2">|</span>{spec.run_count} {spec.run_count === 1 ? 'run' : 'runs'}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  {!isLocked && spec.entries.length > 0 && (
+                    <button onClick={() => launchRun(spec.id)} className="px-2 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover">Run</button>
+                  )}
+                  <button onClick={() => startCopy(spec)} className="px-2 py-1 bg-muted text-muted-foreground text-xs rounded hover:bg-border">Copy</button>
+                  <button onClick={() => deleteSpec(spec)} disabled={deletingSpecId === spec.id} className="text-muted-foreground hover:text-destructive text-sm disabled:opacity-50">{deletingSpecId === spec.id ? 'Deleting…' : 'Delete'}</button>
+                </div>
+              </div>
+
+              {/* Expanded detail */}
+              {isExpanded && (
+                <div className="border-t px-4 pb-4 pt-3">
+                  {/* Config summary */}
+                  <div className="grid grid-cols-4 gap-2 text-sm mb-3">
+                    <div><span className="text-muted-foreground">Task:</span> {spec.task_type}</div>
+                    <div><span className="text-muted-foreground">Split:</span> {spec.split_strategy === 'none' ? 'None (CV)' : `${spec.split_strategy.replace('_', '/')} — ${spec.split_method}`}</div>
+                    {spec.split_config && <div><span className="text-muted-foreground">Eval:</span> {spec.split_config.eval_pct}% (seed {spec.split_config.seed})</div>}
+                    {spec.parameters && Object.keys(spec.parameters).length > 0 && (
+                      <div><span className="text-muted-foreground">Params:</span> <span className="font-mono text-xs">{JSON.stringify(spec.parameters)}</span></div>
+                    )}
+                  </div>
+
+                  {/* EOL detail — expandable */}
+                  {eol && (
+                    <div className="mb-3 border rounded">
+                      <div
+                        className="px-3 py-2 cursor-pointer flex items-center bg-subtle hover:bg-border text-sm"
+                        onClick={() => setEolExpandedFor(eolExpandedFor === spec.id ? null : spec.id)}
+                      >
+                        <span className="text-faint mr-1">{eolExpandedFor === spec.id ? '▾' : '▸'}</span>
+                        <span className="font-medium">Spine:</span>&nbsp;<span className="font-mono">{eol.name}</span>
+                        <span className="text-muted-foreground ml-3">
+                          Label: <span className="font-mono">{eol.label_column}</span>
+                          <span className="mx-2">|</span>Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
+                          {eol.timestamp_column && <><span className="mx-2">|</span>Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
+                        </span>
+                      </div>
+                      {eolExpandedFor === spec.id && (
+                        <div className="px-3 py-3 border-t">
+                          <div className="text-xs font-medium text-muted-foreground mb-1">SQL Definition</div>
+                          <pre className="p-2 bg-subtle rounded text-xs font-mono overflow-x-auto whitespace-pre-wrap">{eol.sql_definition}</pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Feature Builder — master-detail */}
+                  <FeatureBuilder specId={spec.id} eolId={spec.eol_id} eols={eols} entries={spec.entries} onChanged={reload} locked={isLocked} />
+
+                  {/* Training Features summary — global include/exclude */}
+                  <FeatureSummary spec={spec} onChanged={reload} locked={isLocked} />
+
+                  {/* Runs */}
+                  {specRuns.length > 0 && (
+                    <div>
+                      <div className="text-xs font-medium text-muted-foreground mb-2">Runs</div>
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-subtle">
+                          <tr>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">ID</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Status</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Model</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Metrics</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Links</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {specRuns.map(r => (
+                            <tr key={r.id} className="hover:bg-subtle">
+                              <td className="px-3 py-2">{r.id}</td>
+                              <td className="px-3 py-2">
+                                <StatusBadge status={r.status} />
+                                {r.status === 'RUNNING' && (
+                                  <button className="ml-2 px-2 py-0.5 bg-muted text-muted-foreground text-xs rounded" onClick={() => api.checkSpecRunStatus(r.id).then(reload)}>Check</button>
+                                )}
+                                {r.error_message && <div className="text-xs text-destructive mt-1">{r.error_message}</div>}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-xs">
+                                {r.model_name && r.model_version ? (
+                                  <a href={`${host}/explore/data/models/${r.model_name.replace(/\./g, '/')}/version/${r.model_version}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
+                                    {r.model_name.split('.').pop()} v{r.model_version}
+                                  </a>
+                                ) : r.status === 'SUCCESS' ? (
+                                  <button
+                                    className="px-2 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled={registeringId === r.id}
+                                    onClick={() => registerModel(r.id)}
+                                  >{registeringId === r.id ? 'Registering…' : 'Register'}</button>
+                                ) : '-'}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-xs">{formatMetrics(r.eval_metrics)}</td>
+                              <td className="px-3 py-2 text-xs space-x-2">
+                                {r.databricks_run_url && <a href={r.databricks_run_url} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Job</a>}
+                                {r.mlflow_experiment_id && <a href={r.mlflow_run_id ? `${host}/ml/experiments/${r.mlflow_experiment_id}/runs/${r.mlflow_run_id}` : `${host}/ml/experiments/${r.mlflow_experiment_id}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">MLflow</a>}
+                                {/* Per-run persisted data: one table for CV, train + eval (+ test) for split runs */}
+                                {([
+                                  [r.training_table, r.eval_table || r.test_table ? 'Train' : 'Training set'],
+                                  [r.eval_table, 'Eval'],
+                                  [r.test_table, 'Test'],
+                                ] as [string | null, string][]).filter(([t]) => t).map(([t, label]) => (
+                                  <a key={label} href={`${host}/explore/data/${t!.split('.').join('/')}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" title={t!}>{label}</a>
+                                ))}
+                                <button onClick={() => deleteRun(r.id)} disabled={deletingRunId === r.id} className="text-destructive hover:underline disabled:opacity-50">{deletingRunId === r.id ? 'Deleting…' : 'Delete'}</button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {specs.length === 0 && <div className="text-center py-8 text-faint">No training specs yet</div>}
+      </div>
+    </div>
+  );
+}
