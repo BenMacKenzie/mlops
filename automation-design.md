@@ -1,6 +1,6 @@
 # Automated Retraining — Design Draft v1 (2026-12-02)
 
-Status: **DRAFT v2 — not built.** v2: no label delay/overlap checks, holdout anchored on the spine's latest record (default 28 days), operator-chosen promotion metric. Follows the UI refresh on branch `ui-refresh` (Models view, asset strip).
+Status: **DRAFT v2 — phases A and B built (2026-12-02), C/D not started.** v2: no label delay/overlap checks, holdout anchored on the spine's latest record (default 28 days), operator-chosen promotion metric. Follows the UI refresh on branch `ui-refresh` (Models view, asset strip).
 
 **Decisions (Ben, 2026-12-02):**
 - Retraining lives in its own **Automation** section (sixth segment of the project asset strip).

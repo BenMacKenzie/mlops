@@ -1006,6 +1006,9 @@ appkit.server.extend((app) => {
         let trainingTable: string | null = run.training_table;
         let evalTable: string | null = run.eval_table;
         let testTable: string | null = run.test_table;
+        // time_window split boundaries (ISO strings from the notebook; null for other splits)
+        const win: Record<'train_start' | 'train_end' | 'holdout_start' | 'holdout_end', string | null> =
+          { train_start: null, train_end: null, holdout_start: null, holdout_end: null };
         try {
           const taskRunId = jobRun.tasks?.[0]?.run_id || run.run_id;
           const output = await databricksApi(req, 'GET', `jobs/runs/get-output?run_id=${taskRunId}`);
@@ -1015,15 +1018,18 @@ appkit.server.extend((app) => {
           if (nbResult.training_table) trainingTable = nbResult.training_table;
           if (nbResult.eval_table) evalTable = nbResult.eval_table;
           if (nbResult.test_table) testTable = nbResult.test_table;
+          for (const k of Object.keys(win) as (keyof typeof win)[]) win[k] = typeof nbResult[k] === 'string' ? nbResult[k] : null;
         } catch (e: any) {
           console.error(`[spec-run] Output parse error: ${e.message}`);
         }
 
         await db.query(
           `UPDATE app.run SET status='SUCCESS', mlflow_run_id=$1, eval_metrics=$2,
-           training_table=$3, eval_table=$4, test_table=$5, ended_at=NOW() WHERE id=$6`,
+           training_table=$3, eval_table=$4, test_table=$5,
+           train_start=$6, train_end=$7, holdout_start=$8, holdout_end=$9, ended_at=NOW() WHERE id=$10`,
           [mlflowRunId, evalMetrics ? JSON.stringify(evalMetrics) : null,
-           trainingTable, evalTable, testTable, run.id]
+           trainingTable, evalTable, testTable,
+           win.train_start, win.train_end, win.holdout_start, win.holdout_end, run.id]
         );
       } else if (['TERMINATED', 'INTERNAL_ERROR', 'SKIPPED'].includes(lifeCycleState)) {
         // A notebook exception ends the run as INTERNAL_ERROR (not TERMINATED) — without this the run

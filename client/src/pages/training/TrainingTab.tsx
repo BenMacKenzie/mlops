@@ -7,6 +7,15 @@ import { formatScore, otherMetrics, runScore } from '../../lib/metrics';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FeatureSummary, FeatureBuilder } from './features';
 
+/** Short split description for a spec's summary line. */
+function splitSummary(spec: TrainingSpec): string {
+  if (spec.split_strategy === 'none') return 'CV';
+  if (spec.split_method === 'time_window') return `last ${spec.split_config?.holdout_days ?? 28}d held out`;
+  return spec.split_strategy.replace('_', '/');
+}
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
 // Headline score in the cell; every other metric in a short secondary line (full values on hover).
 function MetricsCell({ run, taskType }: { run: Run; taskType: TrainingSpec['task_type'] }) {
   const score = runScore(run, taskType);
@@ -20,6 +29,12 @@ function MetricsCell({ run, taskType }: { run: Run; taskType: TrainingSpec['task
           <span className="text-faint">{score.label} </span>
           <span className="font-medium">{formatScore(score)}</span>
           {score.spread !== null && <span className="text-faint"> ± {score.spread.toFixed(3)}</span>}
+        </div>
+      )}
+      {run.holdout_start && run.holdout_end && (
+        <div className="mt-0.5 whitespace-nowrap text-[12px] text-muted-foreground">
+          Held out {shortDate(run.holdout_start)} – {shortDate(run.holdout_end)}
+          {run.train_start ? `; trained from ${shortDate(run.train_start)}` : ''}
         </div>
       )}
       {rest.length > 0 && (
@@ -41,7 +56,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
 }) {
   const [showForm, setShowForm] = useState(false);
   const [copyingFromId, setCopyingFromId] = useState<number | null>(null);
-  const emptyForm = { name: '', eol_id: '', task_type: 'classification', split_strategy: 'none', split_method: 'random', eval_pct: '20', seed: '42', parameters: '' };
+  const emptyForm = { name: '', eol_id: '', task_type: 'classification', split_strategy: 'none', split_method: 'random', eval_pct: '20', seed: '42', holdout_days: '28', window_days: '', parameters: '' };
   const [form, setForm] = useState(emptyForm);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // Specs whose earlier runs are unfolded (by default only the latest + registered/running runs show)
@@ -101,7 +116,15 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       try { parameters = JSON.parse(form.parameters); }
       catch (e: any) { notify.error('Parameters must be valid JSON, e.g. {"iterations": 100}', errorMessage(e)); return; }
     }
-    const splitConfig = form.split_strategy !== 'none' ? { eval_pct: parseFloat(form.eval_pct), seed: parseInt(form.seed) } : null;
+    const timeWindow = form.split_strategy !== 'none' && form.split_method === 'time_window';
+    if (timeWindow) {
+      const h = Number(form.holdout_days), w = form.window_days.trim() ? Number(form.window_days) : null;
+      if (!Number.isInteger(h) || h < 1) { notify.error('Holdout days must be a whole number of days, 1 or more'); return; }
+      if (w !== null && (!Number.isInteger(w) || w < 1)) { notify.error('Training window must be a whole number of days, or empty for all history'); return; }
+    }
+    const splitConfig = form.split_strategy === 'none' ? null
+      : timeWindow ? { holdout_days: Number(form.holdout_days), ...(form.window_days.trim() ? { window_days: Number(form.window_days) } : {}) }
+      : { eval_pct: parseFloat(form.eval_pct), seed: parseInt(form.seed) };
     const payload = {
       name: form.name,
       eol_id: form.eol_id ? parseInt(form.eol_id) : null,
@@ -137,6 +160,8 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       split_method: spec.split_method || 'random',
       eval_pct: String(spec.split_config?.eval_pct ?? '20'),
       seed: String(spec.split_config?.seed ?? '42'),
+      holdout_days: String(spec.split_config?.holdout_days ?? '28'),
+      window_days: spec.split_config?.window_days ? String(spec.split_config.window_days) : '',
       parameters: spec.parameters ? JSON.stringify(spec.parameters) : '',
     });
     setShowForm(true);
@@ -258,16 +283,30 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   <label className="block text-sm font-medium mb-1">Split method</label>
                   <select className="w-full px-3 py-2 border rounded" value={form.split_method} onChange={e => setForm({ ...form, split_method: e.target.value })}>
                     <option value="random">Random (stratified)</option>
-                    <option value="temporal">Temporal</option>
+                    <option value="temporal">Temporal (latest % held out)</option>
+                    <option value="time_window">Time window (latest days held out)</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Eval % / Seed</label>
-                  <div className="flex gap-2">
-                    <input type="number" className="w-20 px-2 py-2 border rounded" value={form.eval_pct} onChange={e => setForm({ ...form, eval_pct: e.target.value })} />
-                    <input type="number" className="w-20 px-2 py-2 border rounded" value={form.seed} onChange={e => setForm({ ...form, seed: e.target.value })} placeholder="seed" />
+                {form.split_method === 'time_window' ? (
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Holdout / training window (days)</label>
+                    <div className="flex items-center gap-2">
+                      <input type="number" min={1} aria-label="Holdout days" className="w-20 px-2 py-2 border rounded" value={form.holdout_days} onChange={e => setForm({ ...form, holdout_days: e.target.value })} />
+                      <input type="number" min={1} aria-label="Training window days" className="w-24 px-2 py-2 border rounded" value={form.window_days} onChange={e => setForm({ ...form, window_days: e.target.value })} placeholder="all" />
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Holds out the last {form.holdout_days || '…'} days before the spine&apos;s newest record; trains on {form.window_days ? `the ${form.window_days} days` : 'everything'} before that.
+                    </p>
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Eval % / Seed</label>
+                    <div className="flex gap-2">
+                      <input type="number" className="w-20 px-2 py-2 border rounded" value={form.eval_pct} onChange={e => setForm({ ...form, eval_pct: e.target.value })} />
+                      <input type="number" className="w-20 px-2 py-2 border rounded" value={form.seed} onChange={e => setForm({ ...form, seed: e.target.value })} placeholder="seed" />
+                    </div>
+                  </div>
+                )}
               </>
             )}
             <div className="col-span-3">
@@ -351,7 +390,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   <div className="text-sm text-muted-foreground ml-4">
                     Spine: <span className="font-mono">{eol?.name || '—'}</span>
                     <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.task_type}
-                    <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.split_strategy === 'none' ? 'CV' : spec.split_strategy.replace('_', '/')}
+                    <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{splitSummary(spec)}
                     <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.entries.length} {spec.entries.length === 1 ? 'feature' : 'features'}
                     <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.run_count} {spec.run_count === 1 ? 'run' : 'runs'}
                   </div>
@@ -371,8 +410,10 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   {/* Config summary */}
                   <div className="grid grid-cols-4 gap-2 text-sm mb-3">
                     <div><span className="text-muted-foreground">Task:</span> {spec.task_type}</div>
-                    <div><span className="text-muted-foreground">Split:</span> {spec.split_strategy === 'none' ? 'None (CV)' : `${spec.split_strategy.replace('_', '/')} — ${spec.split_method}`}</div>
-                    {spec.split_config && <div><span className="text-muted-foreground">Eval:</span> {spec.split_config.eval_pct}% (seed {spec.split_config.seed})</div>}
+                    <div><span className="text-muted-foreground">Split:</span> {spec.split_strategy === 'none' ? 'None (CV)' : `${spec.split_strategy.replace('_', '/')} — ${spec.split_method === 'time_window' ? 'time window' : spec.split_method}`}</div>
+                    {spec.split_config && (spec.split_method === 'time_window'
+                      ? <div><span className="text-muted-foreground">Holdout:</span> last {spec.split_config.holdout_days ?? 28} days{spec.split_config.window_days ? `, trained on ${spec.split_config.window_days} days before` : ''}</div>
+                      : <div><span className="text-muted-foreground">Eval:</span> {spec.split_config.eval_pct}% (seed {spec.split_config.seed})</div>)}
                     {spec.parameters && Object.keys(spec.parameters).length > 0 && (
                       <div><span className="text-muted-foreground">Params:</span> <span className="font-mono text-xs">{JSON.stringify(spec.parameters)}</span></div>
                     )}

@@ -51,8 +51,16 @@ timeseries_column = dbutils.widgets.get("timeseries_column")
 
 eval_pct = split_config.get("eval_pct", 20) / 100.0
 seed = split_config.get("seed", 42)
+# time_window: hold out the last `holdout_days` of the spine (anchored on its LATEST record, not today:
+# the newest data can lag the run date), train on what came before (optionally only `window_days` of it).
+holdout_days = int(split_config.get("holdout_days") or 28)
+window_days = int(split_config["window_days"]) if split_config.get("window_days") else None
 
-print(f"Task type: {task_type}, Split: {split_method} (eval {eval_pct*100}%)")
+if split_method == "time_window":
+    print(f"Task type: {task_type}, Split: time_window (holdout last {holdout_days}d, "
+          f"train window {f'{window_days}d' if window_days else 'all history'})")
+else:
+    print(f"Task type: {task_type}, Split: {split_method} (eval {eval_pct*100}%)")
 
 # COMMAND ----------
 
@@ -228,15 +236,39 @@ from pyspark.sql.window import Window
 # two table writes; a key hash gives the same, disjoint, exhaustive assignment on every recompute.
 key_cols = [c for c in list(entity_columns) + [timeseries_column] if c and c in full_df.columns] or full_df.columns
 row_hash = F.xxhash64(*[F.col(c) for c in key_cols], F.lit(seed))
-if split_method == "temporal" and timeseries_column in full_df.columns:
-    # Latest observations go to eval (no future leakage); the hash breaks timestamp ties.
-    split_window = Window.orderBy(F.col(timeseries_column), row_hash)
+
+# Window boundaries (time_window only); reported back to the app on exit.
+train_start = train_end = holdout_start = holdout_end = None
+
+if split_method == "time_window":
+    from datetime import timedelta
+    if not timeseries_column or timeseries_column not in full_df.columns:
+        raise ValueError("Time-window split needs the spine's timestamp column, "
+                         f"but '{timeseries_column}' is not in the training data.")
+    ts = F.col(timeseries_column).cast("timestamp")
+    holdout_end = full_df.agg(F.max(ts)).first()[0]          # latest record in the spine
+    if holdout_end is None:
+        raise ValueError("The spine returned no rows with a timestamp, so there is nothing to split.")
+    holdout_start = holdout_end - timedelta(days=holdout_days)
+    train_end = holdout_start
+    train_start = train_end - timedelta(days=window_days) if window_days else None
+    # Literal boundaries (not recomputed per action), so both table writes see the same split.
+    eval_df = full_df.where(ts >= F.lit(holdout_start))
+    train_cond = ts < F.lit(train_end)
+    if train_start is not None:
+        train_cond = train_cond & (ts >= F.lit(train_start))
+    train_df = full_df.where(train_cond)
+    print(f"Holdout: {holdout_start} .. {holdout_end}; train: {train_start or 'start of data'} .. {train_end} (exclusive)")
 else:
-    # Random split stratified on the label: rank within each class so proportions are preserved.
-    split_window = Window.partitionBy(label_column).orderBy(row_hash)
-assigned = full_df.withColumn("_rank", F.percent_rank().over(split_window))
-train_df = assigned.where(F.col("_rank") < 1 - eval_pct).drop("_rank")
-eval_df = assigned.where(F.col("_rank") >= 1 - eval_pct).drop("_rank")
+    if split_method == "temporal" and timeseries_column in full_df.columns:
+        # Latest observations go to eval (no future leakage); the hash breaks timestamp ties.
+        split_window = Window.orderBy(F.col(timeseries_column), row_hash)
+    else:
+        # Random split stratified on the label: rank within each class so proportions are preserved.
+        split_window = Window.partitionBy(label_column).orderBy(row_hash)
+    assigned = full_df.withColumn("_rank", F.percent_rank().over(split_window))
+    train_df = assigned.where(F.col("_rank") < 1 - eval_pct).drop("_rank")
+    eval_df = assigned.where(F.col("_rank") >= 1 - eval_pct).drop("_rank")
 
 # COMMAND ----------
 
@@ -255,6 +287,19 @@ train_df = spark.table(training_table_name)
 eval_df = spark.table(eval_table_name)
 train_count, eval_count = train_df.count(), eval_df.count()
 print(f"Written: {training_table_name} ({train_count}), {eval_table_name} ({eval_count})")
+
+if split_method == "time_window":
+    # Fail early with a reason the app can show, rather than a cryptic error inside model fitting/scoring.
+    if eval_count == 0:
+        raise ValueError(f"The holdout (last {holdout_days} days of the spine) has no rows.")
+    if train_count == 0:
+        raise ValueError(f"No training rows before the holdout start ({holdout_start}). "
+                         "Shorten the holdout or widen the training window.")
+    if task_type == "classification":
+        eval_classes = eval_df.select(label_column).distinct().count()
+        if eval_classes < 2:
+            raise ValueError(f"The holdout (last {holdout_days} days) contains only one class of '{label_column}', "
+                             "so AUC can't be computed. Use a longer holdout.")
 
 # COMMAND ----------
 
@@ -364,6 +409,14 @@ class ReorderModel(mlflow.pyfunc.PythonModel):
 with mlflow.start_run() as run:
     mlflow.log_metrics(eval_metrics)
     mlflow.log_params({k: str(v) for k, v in params.items()})
+    split_tags = {"split_method": split_method, "train_count": str(train_count), "eval_count": str(eval_count)}
+    if split_method == "time_window":
+        split_tags.update({
+            "holdout_days": str(holdout_days), "window_days": str(window_days or "all"),
+            "train_start": str(train_start or ""), "train_end": str(train_end),
+            "holdout_start": str(holdout_start), "holdout_end": str(holdout_end),
+        })
+    mlflow.set_tags(split_tags)
 
     # Do NOT pass input_example here. fe.log_model deliberately strips the input schema
     # from the RAW (inner) model's signature — the feature store feeds it the RESOLVED
@@ -390,4 +443,9 @@ dbutils.notebook.exit(json.dumps({
     "eval_table": eval_table_name,
     "train_count": train_count,
     "eval_count": eval_count,
+    # time_window split boundaries (null for other split methods)
+    "train_start": train_start.isoformat() if train_start else None,
+    "train_end": train_end.isoformat() if train_end else None,
+    "holdout_start": holdout_start.isoformat() if holdout_start else None,
+    "holdout_end": holdout_end.isoformat() if holdout_end else None,
 }))

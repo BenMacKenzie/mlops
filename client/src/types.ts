@@ -47,7 +47,7 @@ export interface TrainingSpec {
   name: string;
   task_type: 'classification' | 'regression';
   split_strategy: 'none' | 'train_eval' | 'train_eval_test';
-  split_method: 'random' | 'temporal' | null;
+  split_method: 'random' | 'temporal' | 'time_window' | null;  // time_window: split_config {holdout_days, window_days?}
   split_config: Record<string, any> | null;
   parameters: Record<string, any> | null;
   excluded_features: string[] | null;
