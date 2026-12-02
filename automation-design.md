@@ -1,6 +1,6 @@
 # Automated Retraining — Design Draft v1 (2026-12-02)
 
-Status: **DRAFT — not built.** Follows the UI refresh on branch `ui-refresh` (Models view, asset strip).
+Status: **DRAFT v2 — not built.** v2: no label delay/overlap checks, holdout anchored on the spine's latest record (default 28 days), operator-chosen promotion metric. Follows the UI refresh on branch `ui-refresh` (Models view, asset strip).
 
 **Decisions (Ben, 2026-12-02):**
 - Retraining lives in its own **Automation** section (sixth segment of the project asset strip).
@@ -14,40 +14,48 @@ Status: **DRAFT — not built.** Follows the UI refresh on branch `ui-refresh` (
 ## Core approach
 
 An automation is a **scheduled Databricks job** (created by the app, run as the app SP, like batch scoring),
-so it runs whether or not the app is up. Each run, at run time `T`:
+so it runs whether or not the app is up.
+
+**Assumption (Ben, 2026-12-02):** all spine rows are correctly labelled, so no label-delay handling and no
+leakage/overlap checks. The windows are anchored on the **latest record in the spine** (`max_ts`), not on the
+current date: the newest data can lag the run date (e.g. by ~30 days) and the holdout must still contain rows.
+
+Each run:
 
 ```
-            ◄──────────── training window (W days) ───────────►◄── holdout (H days) ──►◄ label delay (L) ►
-time ───────┼──────────────────────────────────────────────────┼───────────────────────┼─────────────────┼──►
-        T−L−H−W                                              T−L−H                    T−L                T
+            ◄──────────── training window (W days) ───────────►◄──── holdout (H days, default 28) ────►
+time ───────┼──────────────────────────────────────────────────┼──────────────────────────────────────┼─────── … ──► run date
+      max_ts−H−W                                          max_ts−H                                 max_ts
+                                                                                    (latest record in the spine)
 
-spine(T) = SELECT * FROM (<original spine SQL>) s
-           WHERE s.<timestamp_column> >= T−L−H−W AND s.<timestamp_column> < T−L
+max_ts   = SELECT max(<timestamp_column>) FROM (<original spine SQL>)
+spine    = SELECT * FROM (<original spine SQL>) s
+           WHERE s.<timestamp_column> >= max_ts − H − W          (W unset = use all history)
 
-1. train challenger on rows in [T−L−H−W, T−L−H)        (same spec: features, params, task)
+1. train challenger on rows in [max_ts−H−W, max_ts−H)     (same spec: features, params, task)
 2. register challenger as a new UC version, alias @challenger
-3. score challenger AND current @champion on the holdout [T−L−H, T−L)  via fe.score_batch (point-in-time)
-4. record both scores on the run; promote if auto-promote is on and challenger wins by ≥ margin
+3. score challenger AND current @champion on the holdout [max_ts−H, max_ts]  via fe.score_batch (point-in-time)
+4. record both models' holdout metrics on the run; if auto-promote is on and the challenger beats the champion
+   on the operator's chosen metric by ≥ margin, move @champion to the challenger
 5. if promoted and the endpoint policy is auto-update: publish features + update the serving endpoint
 ```
 
 Wrapping the original SQL works because every spine already records its `timestamp_column`, so no SQL editing is needed.
 
-### Why a label delay (L)
+### Holdout
 
-Recent observations often don't have their final label yet (fraud is confirmed days or weeks later, and
-chargebacks arrive late). Training or evaluating on them treats "not yet labelled" as "negative" and biases
-both models. The window therefore ends at `T − L`, where L is set per automation (default 0).
-
-### Holdout fairness
-
-- Both models are scored on **the same rows**, so the comparison is like-for-like (unlike CV vs held-out today).
-- **Leakage check:** if the champion's training window overlaps the new holdout, it has seen some of those rows
-  and gets an unfair advantage. That bias is conservative (makes promotion harder), but the UI should say so.
-  Default `H ≤ retrain interval` keeps the overlap at zero for a champion produced by the previous automated run.
-  The run records `champion_overlap_days` and the UI flags it when > 0.
+- Both models are scored on **the same rows** (the last H days of the spine), so the comparison is like-for-like.
+- Default **H = 28 days**; configurable per automation.
 - v1 registers **the model that was evaluated** (trained without the holdout). Refitting on the full window after
   a win would ship a model nobody scored; possible later as an option.
+
+### Promotion metric
+
+The **operator chooses the metric** when setting up an automation (no implicit default). The choices are the
+metrics the training notebook logs for the spec's task: classification `auc`, `accuracy`, `f1`;
+regression `rmse`, `r2`. Each has a known direction (`rmse` lower is better, the rest higher), so the margin is
+always "better by at least X". All metrics are recorded on every run, so the choice can be changed later and
+past comparisons re-read.
 
 ## Data model (Lakebase)
 
@@ -57,12 +65,12 @@ CREATE TABLE app.automation (
   project_id BIGINT NOT NULL REFERENCES app.project(id) ON DELETE CASCADE,
   training_spec_id BIGINT NOT NULL REFERENCES app.training_spec(id),   -- the winning recipe
   name VARCHAR(255) NOT NULL,
-  window_days INT NOT NULL,            -- W
-  holdout_days INT NOT NULL,           -- H
-  label_delay_days INT NOT NULL DEFAULT 0,  -- L
+  window_days INT,                     -- W (null = all history before the holdout)
+  holdout_days INT NOT NULL DEFAULT 28, -- H, anchored on the spine's latest record
   cron_expression TEXT NOT NULL, timezone_id TEXT NOT NULL DEFAULT 'UTC',
   promotion VARCHAR(16) NOT NULL DEFAULT 'manual',   -- manual | auto
-  auto_promote_margin DOUBLE PRECISION,              -- e.g. 0.005 AUC (lower-is-better metrics handled by metric direction)
+  promotion_metric VARCHAR(32) NOT NULL,             -- operator's choice: auc | accuracy | f1 | rmse | r2
+  auto_promote_margin DOUBLE PRECISION,              -- "better by at least", in the metric's own direction
   deployment_id BIGINT REFERENCES app.deployment(id) ON DELETE SET NULL,  -- endpoint to keep current (optional)
   endpoint_policy VARCHAR(16) NOT NULL DEFAULT 'manual',  -- manual | auto_update
   job_id BIGINT,                        -- Databricks job
@@ -74,7 +82,7 @@ ALTER TABLE app.run
   ADD COLUMN automation_id BIGINT REFERENCES app.automation(id) ON DELETE SET NULL,
   ADD COLUMN train_start TIMESTAMPTZ, ADD COLUMN train_end TIMESTAMPTZ,
   ADD COLUMN holdout_start TIMESTAMPTZ, ADD COLUMN holdout_end TIMESTAMPTZ,
-  ADD COLUMN comparison JSONB;   -- {metric, challenger, champion, champion_version, champion_overlap_days, promoted}
+  ADD COLUMN comparison JSONB;   -- {metric, challenger: {...all metrics}, champion: {...}, champion_version, promoted}
 ```
 
 Existing runs default to `trigger = 'experiment'`, which is what lets the UI fold experiment clutter without touching
@@ -95,9 +103,9 @@ retrain history.
 
 - **Asset strip:** sixth segment *Automation*, for example "1 active, next run Mon 06:00".
 - **Models:** UC versions only, with lineage (spine, spec, training window, experiment vs automation). A pending
-  challenger shows next to the champion with both holdout scores, a **Promote** button (manual policy) and the
-  overlap warning when relevant. "Automate retraining" action on the champion row creates an automation pre-filled from its spec.
-- **Automation section:** one card per automation: recipe, window/holdout/label delay, schedule, promotion and
+  challenger shows next to the champion with both holdout scores and a **Promote** button (manual policy).
+  "Automate retraining" action on the champion row creates an automation pre-filled from its spec.
+- **Automation section:** one card per automation: recipe, training window/holdout, promotion metric, schedule, promotion and
   endpoint policy, last few runs with challenger vs champion scores and outcome (promoted / kept champion / failed).
 - **Training specs:** experimentation space; latest run per spec, older runs folded; "automated" marker on specs
   that feed an automation.
@@ -113,8 +121,8 @@ retrain history.
 
 ## Open questions
 
-1. **Label delay default** per project: is 0 right for the demos, and what's realistic for fraud (weeks)?
-2. **Default holdout length**: tie to the retrain interval (H = interval) or a fixed 14 days?
-3. **Metric for promotion**: the spec's headline metric (AUC/RMSE), or let the automation choose?
-4. **Endpoint auto-update from a job**: needs the job's SP to have serving and online-store permissions;
+1. **Endpoint auto-update from a job**: needs the job's SP to have serving and online-store permissions;
    verify before building D (same permissions the app SP has today).
+2. **Holdout too small**: if the last 28 days of a spine have very few rows (or only one class), the comparison is
+   meaningless. Proposed: skip promotion and mark the run "holdout too small" below a minimum row count (and when a
+   classification holdout lacks one of the classes).
