@@ -66,18 +66,18 @@ function OverviewTab({ project, eols, trainingSpecs, specRuns }: {
   return (
     <div className="grid grid-cols-2 gap-6">
       <div className="bg-card p-4 rounded-lg border">
-        <h3 className="font-medium mb-3">Project Info</h3>
+        <h3 className="font-medium mb-3">Project info</h3>
         <dl className="space-y-2 text-sm">
           <div><dt className="text-muted-foreground">Catalog</dt><dd className="font-mono">{project.catalog}</dd></div>
           <div><dt className="text-muted-foreground">Schema</dt><dd className="font-mono">{project.schema}</dd></div>
-          <div><dt className="text-muted-foreground">Model Name</dt><dd className="font-mono">{(project.model_name || project.name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')}</dd></div>
+          <div><dt className="text-muted-foreground">Model name</dt><dd className="font-mono">{(project.model_name || project.name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')}</dd></div>
         </dl>
       </div>
       <div className="bg-card p-4 rounded-lg border">
         <h3 className="font-medium mb-3">Summary</h3>
         <div className="grid grid-cols-3 gap-4 text-center">
           <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{eols.length}</div><div className="text-xs text-muted-foreground">Training spines</div></div>
-          <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{trainingSpecs.length}</div><div className="text-xs text-muted-foreground">Training Specs</div></div>
+          <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{trainingSpecs.length}</div><div className="text-xs text-muted-foreground">Training specs</div></div>
           <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{specRuns.length}</div><div className="text-xs text-muted-foreground">Runs</div></div>
         </div>
       </div>

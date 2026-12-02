@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { Project, ModelAliases } from '../../types';
 import * as api from '../../api';
 import { notify, errorMessage } from '../../components/feedback';
@@ -40,8 +41,8 @@ export function ModelAliasPicker({ modelName, value, onChange }: { modelName: st
           <select className="px-1 py-0.5 border rounded" value={setting.version} onChange={e => setSetting({ ...setting, version: e.target.value })}>
             {(info?.versions || []).map(v => <option key={v} value={v}>v{v}</option>)}
           </select>
-          <button className="px-2 py-0.5 bg-primary text-white rounded" onClick={save} disabled={!setting.alias || !setting.version}>Set</button>
-          <button className="px-2 py-0.5 border rounded" onClick={() => setSetting({ ...setting, open: false })}>Cancel</button>
+          <Button size="sm" className="h-7" onClick={save} disabled={!setting.alias || !setting.version}>Set</Button>
+          <Button variant="outline" size="sm" className="h-7" onClick={() => setSetting({ ...setting, open: false })}>Cancel</Button>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { EOL, Run, TrainingSpec } from '../../types';
 import * as api from '../../api';
 import { notify, confirmAction, errorMessage } from '../../components/feedback';
@@ -189,10 +190,10 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-medium">Training Specs</h2>
-        <button onClick={() => showForm ? cancelForm() : setShowForm(true)} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
-          {showForm ? 'Cancel' : 'New Training Spec'}
-        </button>
+        <h2 className="text-lg font-medium">Training specs</h2>
+        <Button variant={showForm ? 'outline' : 'default'} onClick={() => showForm ? cancelForm() : setShowForm(true)}>
+          {showForm ? 'Cancel' : 'New training spec'}
+        </Button>
       </div>
 
       {showForm && (
@@ -212,14 +213,14 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Task Type</label>
+              <label className="block text-sm font-medium mb-1">Task type</label>
               <select className="w-full px-3 py-2 border rounded" value={form.task_type} onChange={e => setForm({ ...form, task_type: e.target.value })}>
                 <option value="classification">Classification</option>
                 <option value="regression">Regression</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Split Strategy</label>
+              <label className="block text-sm font-medium mb-1">Split strategy</label>
               <select className="w-full px-3 py-2 border rounded" value={form.split_strategy} onChange={e => setForm({ ...form, split_strategy: e.target.value })}>
                 <option value="none">None (CV)</option>
                 <option value="train_eval">Train / Eval</option>
@@ -229,7 +230,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
             {form.split_strategy !== 'none' && (
               <>
                 <div>
-                  <label className="block text-sm font-medium mb-1">Split Method</label>
+                  <label className="block text-sm font-medium mb-1">Split method</label>
                   <select className="w-full px-3 py-2 border rounded" value={form.split_method} onChange={e => setForm({ ...form, split_method: e.target.value })}>
                     <option value="random">Random (stratified)</option>
                     <option value="temporal">Temporal</option>
@@ -250,10 +251,10 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
             </div>
           </div>
           <div className="mt-3 flex items-center gap-3">
-            <button onClick={submitSpec} disabled={!form.name.trim() || !form.eol_id}
-              className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-40 disabled:cursor-not-allowed">
-              {copyingFromId != null ? 'Save Copy' : 'Create'}
-            </button>
+            <Button onClick={submitSpec} disabled={!form.name.trim() || !form.eol_id}
+             >
+              {copyingFromId != null ? 'Save copy' : 'Create'}
+            </Button>
             {(!form.name.trim() || !form.eol_id) && (
               <span className="text-xs text-muted-foreground">
                 Required: {[!form.name.trim() && 'Name', !form.eol_id && 'Training spine'].filter(Boolean).join(' and ')}
@@ -315,18 +316,18 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   </h3>
                   <div className="text-sm text-muted-foreground ml-4">
                     Spine: <span className="font-mono">{eol?.name || '—'}</span>
-                    <span className="mx-2">|</span>{spec.task_type}
-                    <span className="mx-2">|</span>{spec.split_strategy === 'none' ? 'CV' : spec.split_strategy.replace('_', '/')}
-                    <span className="mx-2">|</span>{spec.entries.length} {spec.entries.length === 1 ? 'feature' : 'features'}
-                    <span className="mx-2">|</span>{spec.run_count} {spec.run_count === 1 ? 'run' : 'runs'}
+                    <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.task_type}
+                    <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.split_strategy === 'none' ? 'CV' : spec.split_strategy.replace('_', '/')}
+                    <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.entries.length} {spec.entries.length === 1 ? 'feature' : 'features'}
+                    <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />{spec.run_count} {spec.run_count === 1 ? 'run' : 'runs'}
                   </div>
                 </div>
                 <div className="flex gap-2">
                   {!isLocked && spec.entries.length > 0 && (
-                    <button onClick={() => launchRun(spec.id)} className="px-2 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover">Run</button>
+                    <Button variant="outline" size="sm" onClick={() => launchRun(spec.id)}>Run</Button>
                   )}
-                  <button onClick={() => startCopy(spec)} className="px-2 py-1 bg-muted text-muted-foreground text-xs rounded hover:bg-border">Copy</button>
-                  <button onClick={() => deleteSpec(spec)} disabled={deletingSpecId === spec.id} className="text-muted-foreground hover:text-destructive text-sm disabled:opacity-50">{deletingSpecId === spec.id ? 'Deleting…' : 'Delete'}</button>
+                  <Button variant="outline" size="sm" onClick={() => startCopy(spec)}>Copy</Button>
+                  <Button variant="ghost" size="sm" onClick={() => deleteSpec(spec)} disabled={deletingSpecId === spec.id} className="text-muted-foreground hover:text-destructive">{deletingSpecId === spec.id ? 'Deleting…' : 'Delete'}</Button>
                 </div>
               </div>
 
@@ -354,8 +355,8 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                         <span className="font-medium">Spine:</span>&nbsp;<span className="font-mono">{eol.name}</span>
                         <span className="text-muted-foreground ml-3">
                           Label: <span className="font-mono">{eol.label_column}</span>
-                          <span className="mx-2">|</span>Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
-                          {eol.timestamp_column && <><span className="mx-2">|</span>Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
+                          <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
+                          {eol.timestamp_column && <><span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
                         </span>
                       </div>
                       {eolExpandedFor === spec.id && (
@@ -394,7 +395,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                               <td className="px-3 py-2">
                                 <StatusBadge status={r.status} />
                                 {r.status === 'RUNNING' && (
-                                  <button className="ml-2 px-2 py-0.5 bg-muted text-muted-foreground text-xs rounded" onClick={() => api.checkSpecRunStatus(r.id).then(reload)}>Check</button>
+                                  <Button variant="outline" size="sm" className="ml-2 h-7" onClick={() => api.checkSpecRunStatus(r.id).then(reload)}>Check</Button>
                                 )}
                                 {r.error_message && <div className="text-xs text-destructive mt-1">{r.error_message}</div>}
                               </td>
@@ -404,11 +405,10 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                                     {r.model_name.split('.').pop()} v{r.model_version}
                                   </a>
                                 ) : r.status === 'SUCCESS' ? (
-                                  <button
-                                    className="px-2 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                                  <Button variant="outline" size="sm" className="font-sans"
                                     disabled={registeringId === r.id}
                                     onClick={() => registerModel(r.id)}
-                                  >{registeringId === r.id ? 'Registering…' : 'Register'}</button>
+                                 >{registeringId === r.id ? 'Registering…' : 'Register'}</Button>
                                 ) : '-'}
                               </td>
                               <td className="px-3 py-2 font-mono text-xs">{formatMetrics(r.eval_metrics)}</td>
@@ -423,7 +423,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                                 ] as [string | null, string][]).filter(([t]) => t).map(([t, label]) => (
                                   <a key={label} href={`${host}/explore/data/${t!.split('.').join('/')}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" title={t!}>{label}</a>
                                 ))}
-                                <button onClick={() => deleteRun(r.id)} disabled={deletingRunId === r.id} className="text-destructive hover:underline disabled:opacity-50">{deletingRunId === r.id ? 'Deleting…' : 'Delete'}</button>
+                                <Button variant="ghost" size="sm" onClick={() => deleteRun(r.id)} disabled={deletingRunId === r.id} className="text-muted-foreground hover:text-destructive">{deletingRunId === r.id ? 'Deleting…' : 'Delete'}</Button>
                               </td>
                             </tr>
                           ))}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { Project } from '../types';
 import * as api from '../api';
 import { confirmAction, notify, errorMessage } from '../components/feedback';
@@ -26,9 +27,9 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-[26px] font-semibold tracking-tight">Projects</h1>
-        <button onClick={() => setShowForm(!showForm)} className="px-4 py-2 bg-primary text-white rounded hover:bg-primary-hover">
-          New Project
-        </button>
+        <Button onClick={() => setShowForm(!showForm)}>
+          New project
+        </Button>
       </div>
 
       {showForm && (
@@ -41,8 +42,8 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
             <div className="col-span-2"><label className="block text-sm font-medium text-foreground mb-1">model name <span className="text-xs text-faint">(for UC model registry — defaults to project name)</span></label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-ring focus:outline-none" value={form.model_name} onChange={(e) => setForm({ ...form, model_name: e.target.value })} placeholder={(form.name || 'project name').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')} /></div>
           </div>
           <div className="mt-3 flex gap-2">
-            <button onClick={submit} className="px-4 py-2 bg-primary text-white rounded hover:bg-primary-hover">Create</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-muted rounded hover:bg-border">Cancel</button>
+            <Button onClick={submit}>Create</Button>
+            <Button variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
           </div>
         </div>
       )}
@@ -66,8 +67,8 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
                 <td className="px-4 py-3 text-sm text-muted-foreground">{p.schema}</td>
                 <td className="px-4 py-3 text-sm text-muted-foreground">{p.description}</td>
                 <td className="px-4 py-3">
-                  <button
-                    className="text-muted-foreground hover:text-destructive text-sm"
+                  <Button variant="ghost" size="sm"
+                    className="text-muted-foreground hover:text-destructive"
                     onClick={(e) => { e.stopPropagation(); void (async () => {
                       if (!await confirmAction({
                         title: `Delete ${p.name}?`, confirmLabel: 'Delete project', destructive: true,
@@ -77,7 +78,7 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
                       catch (err) { notify.error('Delete failed', errorMessage(err)); }
                       load();
                     })(); }}
-                  >Delete</button>
+                 >Delete</Button>
                 </td>
               </tr>
             ))}

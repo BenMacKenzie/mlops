@@ -41,7 +41,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="min-h-screen bg-background p-4">
           <Card className="max-w-2xl mx-auto mt-8">
             <CardHeader>
-              <CardTitle className="text-destructive">Application Error</CardTitle>
+              <CardTitle className="text-destructive">Application error</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">

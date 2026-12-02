@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { EOL } from '../../types';
 import * as api from '../../api';
 import { confirmAction, notify, errorMessage } from '../../components/feedback';
@@ -81,12 +82,10 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
             onBlur={() => { if (form.sql_definition.trim() && form.sql_definition !== detectedSql) detect(form.sql_definition, true); }}
             placeholder="SELECT entity keys, observation timestamp, label, and any request fields FROM ..." />
           <div className="mt-1 flex gap-2">
-            <button onClick={() => detect(form.sql_definition, true)} disabled={detecting || !form.sql_definition.trim()}
-              className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50"
-            >{detecting ? 'Detecting...' : 'Detect columns'}</button>
-            <button onClick={() => runPreview(form.sql_definition)} disabled={previewing || !form.sql_definition}
-              className="px-3 py-1 bg-foreground text-white text-xs rounded hover:bg-foreground/85 disabled:opacity-50"
-            >{previewing ? 'Running...' : 'Preview SQL'}</button>
+            <Button variant="outline" size="sm" onClick={() => detect(form.sql_definition, true)} disabled={detecting || !form.sql_definition.trim()}
+           >{detecting ? 'Detecting...' : 'Detect columns'}</Button>
+            <Button variant="outline" size="sm" onClick={() => runPreview(form.sql_definition)} disabled={previewing || !form.sql_definition}
+           >{previewing ? 'Running...' : 'Preview SQL'}</Button>
             {stale && <span className="text-xs text-warn self-center">SQL changed — detect columns again</span>}
           </div>
         </div>
@@ -94,14 +93,14 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
         {cols && (
           <>
             <div>
-              <label className="block text-sm font-medium mb-1">Label Column</label>
+              <label className="block text-sm font-medium mb-1">Label column</label>
               <select className="w-full px-3 py-2 border rounded text-sm" value={form.label_column} onChange={(e) => setForm({ ...form, label_column: e.target.value })}>
                 <option value="">Select...</option>
                 {cols.map((c) => <option key={c.name} value={c.name}>{colLabel(c)}</option>)}
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Timestamp Column</label>
+              <label className="block text-sm font-medium mb-1">Timestamp column</label>
               <select className="w-full px-3 py-2 border rounded text-sm" value={form.timestamp_column} onChange={(e) => setForm({ ...form, timestamp_column: e.target.value })}>
                 <option value="">Select...</option>
                 {cols.filter((c) => c.name !== form.label_column).map((c) => <option key={c.name} value={c.name}>{colLabel(c)}</option>)}
@@ -142,8 +141,8 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
         )}
       </div>
       <div className="mt-3 flex gap-2">
-        <button onClick={submit} disabled={!!missing} className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-50">Save</button>
-        <button onClick={onCancel} className="px-4 py-2 bg-muted rounded text-sm">Cancel</button>
+        <Button onClick={submit} disabled={!!missing}>Save</Button>
+        <Button variant="outline" onClick={onCancel}>Cancel</Button>
         {missing && <span className="text-xs text-muted-foreground self-center">Needs {missing}</span>}
       </div>
     </div>
@@ -165,9 +164,9 @@ export function EOLsTab({ projectId, eols, reload }: { projectId: number; eols: 
     <div>
       <div className="flex justify-between items-center mb-4">
         <div><h2 className="text-lg font-semibold">Training spines</h2><p className="text-sm text-muted-foreground">Each row is one observation: entity keys, when it happened, and the label. Features are joined onto these rows.</p></div>
-        <button onClick={() => { setShowForm(!showForm); setCopyingFrom(null); }} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
+        <Button variant={showForm ? 'outline' : 'default'} onClick={() => { setShowForm(!showForm); setCopyingFrom(null); }}>
           {showForm ? 'Cancel' : 'Add training spine'}
-        </button>
+        </Button>
       </div>
 
       {(showForm || copyingFrom) && (
@@ -197,13 +196,13 @@ export function EOLsTab({ projectId, eols, reload }: { projectId: number; eols: 
                     {eol.name}
                   </h3>
                   <div className="text-sm text-muted-foreground mt-1">
-                    Label: <span className="font-mono">{eol.label_column}</span> | Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
-                    {eol.timestamp_column && <> | Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
+                    Label: <span className="font-mono">{eol.label_column}</span><span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
+                    {eol.timestamp_column && <><span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => { setCopyingFrom(eol); setShowForm(false); }} className="px-2 py-1 bg-muted text-muted-foreground text-xs rounded hover:bg-border">Copy</button>
-                  <button onClick={() => { void (async () => {
+                  <Button variant="outline" size="sm" onClick={() => { setCopyingFrom(eol); setShowForm(false); }}>Copy</Button>
+                  <Button variant="ghost" size="sm" onClick={() => { void (async () => {
                     if (!await confirmAction({
                       title: `Delete ${eol.name}?`, confirmLabel: 'Delete training spine', destructive: true,
                       body: 'Training specs built on this spine will no longer have one. Their runs and models are kept.',
@@ -211,7 +210,7 @@ export function EOLsTab({ projectId, eols, reload }: { projectId: number; eols: 
                     try { await api.deleteEOL(eol.id); notify.success(`Deleted ${eol.name}`); }
                     catch (err) { notify.error('Delete failed', errorMessage(err)); }
                     reload();
-                  })(); }} className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
+                  })(); }} className="text-muted-foreground hover:text-destructive">Delete</Button>
                 </div>
               </div>
               {isExpanded && (

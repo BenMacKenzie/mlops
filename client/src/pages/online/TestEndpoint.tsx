@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { Deployment } from '../../types';
 import * as api from '../../api';
 
@@ -61,7 +62,7 @@ export function TestEndpoint({ dep, entityColumns }: { dep: Deployment; entityCo
 
   return (
     <div className="mt-4 border-t pt-3">
-      <div className="text-sm font-medium mb-1">Test Endpoint</div>
+      <div className="text-sm font-medium mb-1">Test endpoint</div>
       <p className="text-xs text-muted-foreground mb-2">
         Enter the request-time inputs the calling system provides. Looked-up features are
         resolved automatically from the online store.
@@ -95,11 +96,10 @@ export function TestEndpoint({ dep, entityColumns }: { dep: Deployment; entityCo
             />
           </div>
         ))}
-        <button
+        <Button variant="outline"
           onClick={send}
           disabled={loading || inputCols.length === 0 || mustFill.some(c => !inputs[c])}
-          className="px-4 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover disabled:opacity-50"
-        >{loading ? 'Sending...' : 'Send'}</button>
+       >{loading ? 'Sending...' : 'Send'}</Button>
       </div>
       <p className="text-xs text-faint mb-2">
         All fields above are supplied by the calling system. FeatureLookup and aggregation

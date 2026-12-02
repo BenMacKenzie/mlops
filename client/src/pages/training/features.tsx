@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { EOL, FeatureEntry, TrainingSpec } from '../../types';
 import * as api from '../../api';
 import { notify, confirmAction, errorMessage } from '../../components/feedback';
@@ -70,20 +71,19 @@ export function FeatureSummary({ spec, onChanged, locked }: {
           className="text-xs font-medium text-muted-foreground hover:text-foreground flex items-center gap-1"
         >
           <span className="text-faint">{open ? '▾' : '▸'}</span>
-          Training Features ({included.length} of {outputs.length} included)
+          Training features ({included.length} of {outputs.length} included)
           {locked && <span className="ml-2 text-faint">— locked</span>}
           {dirty && !locked && <span className="ml-2 text-warn">— unsaved</span>}
         </button>
         {open && !locked && (
           <div className="flex gap-2">
             {dirty && (
-              <button onClick={reset} className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground">Reset</button>
+              <Button variant="ghost" size="sm" onClick={reset}>Reset</Button>
             )}
-            <button
+            <Button size="sm"
               onClick={save}
               disabled={!dirty || saving}
-              className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50"
-            >{saving ? 'Saving...' : 'Save'}</button>
+           >{saving ? 'Saving...' : 'Save'}</Button>
           </div>
         )}
       </div>
@@ -116,7 +116,7 @@ export function FeatureSummary({ spec, onChanged, locked }: {
                   {o.sourceType === 'lookup'
                     ? <span className="text-xs bg-live-soft text-live px-1.5 py-0.5 rounded">Lookup</span>
                     : o.sourceType === 'on_demand'
-                      ? <span className="text-xs bg-info-soft text-info px-1.5 py-0.5 rounded">On-Demand</span>
+                      ? <span className="text-xs bg-info-soft text-info px-1.5 py-0.5 rounded">On-demand</span>
                       : <span className="text-xs bg-muted text-foreground px-1.5 py-0.5 rounded">Declarative</span>}
                 </td>
               </tr>
@@ -204,7 +204,7 @@ export function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked
 
   const typeBadge = (type: string) => {
     if (type === 'lookup') return <span className="text-xs bg-live-soft text-live px-1.5 py-0.5 rounded">Lookup</span>;
-    if (type === 'on_demand') return <span className="text-xs bg-info-soft text-info px-1.5 py-0.5 rounded">On-Demand</span>;
+    if (type === 'on_demand') return <span className="text-xs bg-info-soft text-info px-1.5 py-0.5 rounded">On-demand</span>;
     return <span className="text-xs bg-muted text-foreground px-1.5 py-0.5 rounded">Declarative</span>;
   };
 
@@ -216,11 +216,11 @@ export function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked
           <span className="text-sm font-medium">Features ({entries.length})</span>
           {!locked && (
             <div className="relative" ref={menuRef}>
-              <button onClick={() => setMenuOpen(o => !o)} className="px-2 py-1 text-xs bg-primary text-white rounded">+ Add</button>
+              <Button variant="outline" size="sm" onClick={() => setMenuOpen(o => !o)}>+ Add</Button>
               {menuOpen && (
                 <div className="absolute right-0 mt-1 bg-card border rounded shadow-lg z-10 min-w-[140px]">
                   <button onClick={() => { setAdding('lookup'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">Lookup</button>
-                  <button onClick={() => { setAdding('on_demand'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">On-Demand</button>
+                  <button onClick={() => { setAdding('on_demand'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">On-demand</button>
                   <button onClick={() => { setAdding('declarative'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">Declarative</button>
                 </div>
               )}
@@ -515,7 +515,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
     <div>
       <div className="flex items-center justify-between mb-3">
         <div className="text-sm font-medium">
-          {mode === 'create' ? 'New' : ''} {featureType === 'lookup' ? 'Feature Lookup' : featureType === 'on_demand' ? 'On-Demand Feature' : 'Declarative Feature'}
+          {mode === 'create' ? 'New' : ''} {featureType === 'lookup' ? 'Feature lookup' : featureType === 'on_demand' ? 'On-demand feature' : 'Declarative feature'}
         </div>
         <button onClick={onCancel} className="text-xs text-faint hover:text-foreground">Close</button>
       </div>
@@ -549,7 +549,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Feature Columns</label>
+            <label className="block text-xs font-medium mb-1">Feature columns</label>
             <div className="max-h-40 overflow-y-auto border rounded p-2 space-y-1">
               {columns.map(col => (
                 <label key={col.name} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-subtle px-1 rounded">
@@ -574,7 +574,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
           </div>
           {selectedEol?.timestamp_column && (
             <div>
-              <label className="block text-xs font-medium mb-1">Timestamp Lookup Key</label>
+              <label className="block text-xs font-medium mb-1">Timestamp lookup key</label>
               <label className="flex items-center gap-1.5 text-sm cursor-pointer px-1">
                 <input type="checkbox" checked={form.timestamp_lookup_key === selectedEol.timestamp_column}
                   onChange={e => setForm({ ...form, timestamp_lookup_key: e.target.checked ? selectedEol!.timestamp_column : '' })} disabled={dis} />
@@ -584,7 +584,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </div>
           )}
           <div>
-            <label className="block text-xs font-medium mb-1">Default Values (JSON)</label>
+            <label className="block text-xs font-medium mb-1">Default values (JSON)</label>
             <input className="w-full px-2 py-1.5 border rounded font-mono text-sm" value={form.default_values}
               onChange={e => setForm({ ...form, default_values: e.target.value })} placeholder='{"col": 0}' disabled={dis} />
           </div>
@@ -604,13 +604,13 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             {ucFunctions.length === 0 && form.schema && <div className="text-xs text-faint mt-1">No functions in {form.catalog}.{form.schema}</div>}
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Output Column Name</label>
+            <label className="block text-xs font-medium mb-1">Output column name</label>
             <input className="w-full px-2 py-1.5 border rounded font-mono text-sm" value={form.outputName}
               onChange={e => setForm({ ...form, outputName: e.target.value })} placeholder="e.g. risk_score" disabled={dis} />
           </div>
           {funcParams.length > 0 && (
             <div>
-              <label className="block text-xs font-medium mb-2">Input Bindings</label>
+              <label className="block text-xs font-medium mb-2">Input bindings</label>
               <div className="border rounded divide-y">
                 {funcParams.map(param => (
                   <div key={param.name} className="flex items-center gap-2 px-3 py-2">
@@ -655,14 +655,14 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
               placeholder="e.g. sum_amount_30d" disabled={dis} />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Source Table</label>
+            <label className="block text-xs font-medium mb-1">Source table</label>
             <select className="w-full px-2 py-1.5 border rounded text-sm" value={form.table} onChange={e => setForm({ ...form, table: e.target.value })} disabled={dis || !form.schema}>
               <option value="">Select...</option>
               {tables.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Input Column</label>
+            <label className="block text-xs font-medium mb-1">Input column</label>
             <select className="w-full px-2 py-1.5 border rounded text-sm" value={form.declarative_input} onChange={e => setForm({ ...form, declarative_input: e.target.value })} disabled={dis || columns.length === 0}>
               <option value="">Select...</option>
               {columns.map(col => <option key={col.name} value={col.name}>{col.name} ({col.type})</option>)}
@@ -676,7 +676,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Window Type</label>
+            <label className="block text-xs font-medium mb-1">Window type</label>
             <select className="w-full px-2 py-1.5 border rounded text-sm" value={form.declarative_window_type} onChange={e => setForm({ ...form, declarative_window_type: e.target.value })} disabled={dis}>
               <option value="">Select...</option>
               <option value="continuous">Rolling (continuous)</option>
@@ -689,12 +689,12 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             )}
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Window Duration</label>
+            <label className="block text-xs font-medium mb-1">Window duration</label>
             <input className="w-full px-2 py-1.5 border rounded font-mono text-sm" value={form.declarative_window_duration} onChange={e => setForm({ ...form, declarative_window_duration: e.target.value })} placeholder="30d" disabled={dis} />
           </div>
           {form.declarative_window_type === 'sliding' && (
             <div>
-              <label className="block text-xs font-medium mb-1">Slide Duration</label>
+              <label className="block text-xs font-medium mb-1">Slide duration</label>
               <input className="w-full px-2 py-1.5 border rounded font-mono text-sm" value={form.declarative_slide_duration} onChange={e => setForm({ ...form, declarative_slide_duration: e.target.value })} placeholder="1d" disabled={dis} />
             </div>
           )}
@@ -721,7 +721,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </select>
           </div>
           <div className="col-span-2">
-            <label className="block text-xs font-medium mb-1">Filter Condition</label>
+            <label className="block text-xs font-medium mb-1">Filter condition</label>
             <input className="w-full px-2 py-1.5 border rounded font-mono text-sm" value={form.declarative_filter} onChange={e => setForm({ ...form, declarative_filter: e.target.value })} placeholder="e.g. amount > 100" disabled={dis} />
           </div>
         </div>
@@ -729,8 +729,8 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
 
       {!isReadOnly && (
         <div className="mt-4 flex gap-2">
-          <button onClick={submit} className="px-4 py-2 bg-primary text-white rounded text-sm">{mode === 'create' ? 'Add' : 'Save'}</button>
-          <button onClick={onCancel} className="px-4 py-2 border rounded text-sm">Cancel</button>
+          <Button onClick={submit}>{mode === 'create' ? 'Add' : 'Save'}</Button>
+          <Button variant="outline" onClick={onCancel}>Cancel</Button>
           {formError && <span role="alert" className="self-center text-sm text-destructive">{formError}</span>}
         </div>
       )}

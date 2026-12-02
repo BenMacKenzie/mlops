@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { Project, Run, BatchDeployment } from '../../types';
 import * as api from '../../api';
 import { notify, confirmAction, errorMessage } from '../../components/feedback';
@@ -82,10 +83,10 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
       </div>
 
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-medium">Batch Deployments</h2>
-        <button onClick={() => (showForm ? setShowForm(false) : openForm())} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
-          {showForm ? 'Cancel' : 'New Batch Deployment'}
-        </button>
+        <h2 className="text-lg font-medium">Batch deployments</h2>
+        <Button variant={showForm ? 'outline' : 'default'} onClick={() => (showForm ? setShowForm(false) : openForm())}>
+          {showForm ? 'Cancel' : 'New batch deployment'}
+        </Button>
       </div>
 
       {showForm && (
@@ -176,9 +177,9 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
           </div>
 
           <div className="flex gap-2">
-            <button onClick={submit} disabled={saving || !!batchMissing}
-              className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-50">{saving ? 'Creating job…' : 'Create'}</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-muted rounded text-sm">Cancel</button>
+            <Button onClick={submit} disabled={saving || !!batchMissing}
+             >{saving ? 'Creating job…' : 'Create'}</Button>
+            <Button variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
             {batchMissing && <span className="text-xs text-muted-foreground self-center">Needs {batchMissing}</span>}
           </div>
         </div>
@@ -211,19 +212,19 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
                   {b.job_error && <div className="text-destructive text-xs mt-1">Job: {b.job_error}</div>}
                 </div>
                 <div className="flex gap-2 items-start">
-                  <button onClick={() => act(() => api.runBatchNow(b.id), 'Run')} className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover">Run now</button>
+                  <Button variant="outline" size="sm" onClick={() => act(() => api.runBatchNow(b.id), 'Run')}>Run now</Button>
                   {b.cron_expression && (
-                    <button onClick={() => act(() => (b.paused ? api.resumeBatch(b.id) : api.pauseBatch(b.id)), b.paused ? 'Resume' : 'Pause')}
-                      className="px-3 py-1 border rounded text-xs">{b.paused ? 'Resume' : 'Pause'}</button>
+                    <Button variant="outline" size="sm" onClick={() => act(() => (b.paused ? api.resumeBatch(b.id) : api.pauseBatch(b.id)), b.paused ? 'Resume' : 'Pause')}
+                     >{b.paused ? 'Resume' : 'Pause'}</Button>
                   )}
-                  {host && b.job_id && <a href={`${host}/#job/${b.job_id}`} target="_blank" rel="noopener noreferrer" className="text-foreground text-xs underline decoration-border underline-offset-2 hover:decoration-foreground py-1">Job</a>}
-                  <button onClick={() => { void (async () => {
+                  {host && b.job_id && <a href={`${host}/#job/${b.job_id}`} target="_blank" rel="noopener noreferrer" className="self-center px-2 text-sm text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Job</a>}
+                  <Button variant="ghost" size="sm" onClick={() => { void (async () => {
                       if (await confirmAction({
                         title: `Delete ${b.name}?`, confirmLabel: 'Delete batch scoring', destructive: true,
                         body: `This deletes its scheduled job. Predictions already written to ${b.output_table} are kept.`,
                       })) await act(() => api.deleteBatchDeployment(b.id), 'Delete');
                     })(); }}
-                    className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
+                    className="text-muted-foreground hover:text-destructive">Delete</Button>
                 </div>
               </div>
 

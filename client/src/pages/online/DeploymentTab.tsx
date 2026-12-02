@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Button } from '@databricks/appkit-ui/react';
 import type { EOL, Run, Deployment, TrainingSpec } from '../../types';
 import * as api from '../../api';
 import { notify, confirmAction, errorMessage } from '../../components/feedback';
@@ -77,9 +78,9 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
     <div>
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-lg font-medium">Deployments</h2>
-        <button onClick={() => setShowForm(!showForm)} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
-          {showForm ? 'Cancel' : 'New Deployment'}
-        </button>
+        <Button variant={showForm ? 'outline' : 'default'} onClick={() => setShowForm(!showForm)}>
+          {showForm ? 'Cancel' : 'New deployment'}
+        </Button>
       </div>
 
       {showForm && (
@@ -104,13 +105,13 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
               {registeredRuns.length === 0 && <div className="text-xs text-faint mt-1">No registered models — register a model from the Training tab first</div>}
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Endpoint Name</label>
+              <label className="block text-sm font-medium mb-1">Endpoint name</label>
               <input className="w-full px-3 py-2 border rounded font-mono text-sm" value={form.endpoint_name} onChange={e => setForm({ ...form, endpoint_name: e.target.value })} placeholder="mlops-model-name" />
             </div>
           </div>
           <div className="mt-3 flex gap-2">
-            <button onClick={submitDeployment} className="px-4 py-2 bg-primary text-white rounded text-sm" disabled={!form.name || !form.run_id || !form.endpoint_name}>Create</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-muted rounded text-sm">Cancel</button>
+            <Button onClick={submitDeployment} disabled={!form.name || !form.run_id || !form.endpoint_name}>Create</Button>
+            <Button variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
           </div>
         </div>
       )}
@@ -137,16 +138,16 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
                         target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground font-mono"
                       >{run.model_name.split('.').pop()} v{run.model_version}</a>
                     ) : 'unknown'}
-                    {spec && <> | Spec: <span className="font-mono">{spec.name}</span></>}
+                    {spec && <><span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px align-middle bg-border" />Spec: <span className="font-mono">{spec.name}</span></>}
                   </div>
                   <div className="text-sm text-muted-foreground">Endpoint: <span className="font-mono">{dep.endpoint_name}</span></div>
                 </div>
                 <div className="flex gap-2 items-start">
                   {canDeploy && (
-                    <button onClick={() => deploy(dep)} className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover"
+                    <Button variant="outline" size="sm" onClick={() => deploy(dep)} 
                       title="Put the model's features online (only what's missing), then create or update the endpoint">
                       {untracked ? 'Deploy (sync)' : dep.deploy_stage === 'FAILED' ? 'Retry deploy' : 'Deploy'}
-                    </button>
+                    </Button>
                   )}
                   {canUpdate && (
                     <select className="px-2 py-1 border rounded text-xs" value="" onChange={e => {
@@ -160,9 +161,9 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
                     </select>
                   )}
                   {dep.endpoint_status !== 'NOT_CREATED' && host && (
-                    <a href={`${host}/ml/endpoints/${dep.endpoint_name}`} target="_blank" rel="noopener noreferrer" className="text-foreground text-xs underline decoration-border underline-offset-2 hover:decoration-foreground py-1">Endpoint UI</a>
+                    <a href={`${host}/ml/endpoints/${dep.endpoint_name}`} target="_blank" rel="noopener noreferrer" className="self-center px-2 text-sm text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Endpoint UI</a>
                   )}
-                  <button onClick={() => remove(dep)} disabled={inProgress} className="text-muted-foreground hover:text-destructive text-sm disabled:opacity-40">Delete</button>
+                  <Button variant="ghost" size="sm" onClick={() => remove(dep)} disabled={inProgress} className="text-muted-foreground hover:text-destructive">Delete</Button>
                 </div>
               </div>
 
