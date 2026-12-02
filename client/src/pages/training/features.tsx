@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import type { EOL, FeatureEntry, TrainingSpec } from '../../types';
 import * as api from '../../api';
+import { notify, confirmAction } from '../../components/feedback';
 
 // ── Feature Summary — global include/exclude across all entries ──
 export function FeatureSummary({ spec, onChanged, locked }: {
@@ -52,7 +53,7 @@ export function FeatureSummary({ spec, onChanged, locked }: {
       await api.updateTrainingSpec(spec.id, { excluded_features: [...pending] });
       onChanged();
     } catch (err: any) {
-      alert(`Update failed: ${err.message}`);
+      notify.error('Update failed', err.message);
     }
     setSaving(false);
   };
@@ -168,7 +169,7 @@ export function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked
       setAdding(null);
       onChanged();
     } catch (e: any) {
-      alert(`Add failed: ${e.message}`);
+      notify.error('Add failed', e.message);
     }
   };
 
@@ -177,12 +178,16 @@ export function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked
       await api.updateTrainingSpecEntry(id, data);
       onChanged();
     } catch (e: any) {
-      alert(`Update failed: ${e.message}`);
+      notify.error('Update failed', e.message);
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Delete this feature entry?')) return;
+    const entry = entries.find(e => e.id === id);
+    if (!await confirmAction({
+      title: 'Remove this feature?', confirmLabel: 'Remove feature', destructive: true,
+      body: entry ? `${entryLabel(entry)} will no longer be part of this training spec.` : undefined,
+    })) return;
     await api.deleteTrainingSpecEntry(id);
     if (selectedId === id) setSelectedId(null);
     onChanged();
@@ -321,6 +326,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
       : [];
   const dspec: any = entry?.declarative_spec || {};
 
+  const [formError, setFormError] = useState('');
   const [form, setForm] = useState({
     catalog: initCatalog, schema: initSchema, table: initTable,
     selectedFeatures: (entry?.feature_names || []) as string[],
@@ -448,25 +454,29 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
   };
 
   const submit = () => {
+    setFormError('');
     const fullName = `${form.catalog}.${form.schema}`;
 
     if (featureType === 'lookup') {
-      if (!form.table) { alert('Select a table'); return; }
-      if (form.selectedFeatures.length === 0) { alert('Select at least one feature column'); return; }
-      if (form.selectedLookupKeys.length === 0) { alert('Select at least one lookup key'); return; }
+      if (!form.table) { setFormError('Select a table'); return; }
+      if (form.selectedFeatures.length === 0) { setFormError('Select at least one feature column'); return; }
+      if (form.selectedLookupKeys.length === 0) { setFormError('Select at least one lookup key'); return; }
+      let defaults = null;
+      try { defaults = form.default_values ? JSON.parse(form.default_values) : null; }
+      catch { setFormError('Default values must be valid JSON, e.g. {"customer_age": 0}'); return; }
       onSave({
         feature_type: 'lookup',
         table_name: `${fullName}.${form.table}`,
         feature_names: form.selectedFeatures,
         lookup_key: form.selectedLookupKeys,
         timestamp_lookup_key: form.timestamp_lookup_key || null,
-        default_values: form.default_values ? JSON.parse(form.default_values) : null,
+        default_values: defaults,
       });
     } else if (featureType === 'on_demand') {
-      if (!form.selectedFunction) { alert('Select a function'); return; }
-      if (!form.outputName) { alert('Enter an output column name'); return; }
+      if (!form.selectedFunction) { setFormError('Select a function'); return; }
+      if (!form.outputName) { setFormError('Enter an output column name'); return; }
       const unboundParams = funcParams.filter(p => !form.bindings[p.name]);
-      if (unboundParams.length > 0) { alert(`Bind all parameters: ${unboundParams.map(p => p.name).join(', ')}`); return; }
+      if (unboundParams.length > 0) { setFormError(`Bind all parameters: ${unboundParams.map(p => p.name).join(', ')}`); return; }
       onSave({
         feature_type: 'on_demand',
         function_name: `${fullName}.${form.selectedFunction}`,
@@ -475,13 +485,13 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
       });
     } else if (featureType === 'declarative') {
       if (!form.table || !form.declarative_input || !form.declarative_function || !form.declarative_window_type || !form.declarative_window_duration) {
-        alert('Fill in all required fields'); return;
+        setFormError('Fill in all required fields'); return;
       }
-      if (form.selectedLookupKeys.length === 0) { alert('Select at least one entity (group-by) key'); return; }
-      if (!form.timestamp_lookup_key) { alert('Select a timestamp column — aggregations require a timeseries column'); return; }
-      if (form.declarative_window_type === 'sliding' && !form.declarative_slide_duration.trim()) { alert('Enter a slide duration for the sliding window (e.g. 1d)'); return; }
+      if (form.selectedLookupKeys.length === 0) { setFormError('Select at least one entity (group-by) key'); return; }
+      if (!form.timestamp_lookup_key) { setFormError('Select a timestamp column — aggregations require a timeseries column'); return; }
+      if (form.declarative_window_type === 'sliding' && !form.declarative_slide_duration.trim()) { setFormError('Enter a slide duration for the sliding window (e.g. 1d)'); return; }
       const safeName = form.declarative_name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-      if (!safeName) { alert('Enter a feature name'); return; }
+      if (!safeName) { setFormError('Enter a feature name'); return; }
       const windowSpec: Record<string, any> = { type: form.declarative_window_type, window_duration: form.declarative_window_duration };
       if (form.declarative_window_type === 'sliding') windowSpec.slide_duration = form.declarative_slide_duration.trim();
       onSave({
@@ -721,6 +731,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
         <div className="mt-4 flex gap-2">
           <button onClick={submit} className="px-4 py-2 bg-primary text-white rounded text-sm">{mode === 'create' ? 'Add' : 'Save'}</button>
           <button onClick={onCancel} className="px-4 py-2 border rounded text-sm">Cancel</button>
+          {formError && <span role="alert" className="self-center text-sm text-destructive">{formError}</span>}
         </div>
       )}
     </div>

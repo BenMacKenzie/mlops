@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { EOL } from '../../types';
 import * as api from '../../api';
+import { confirmAction, notify, errorMessage } from '../../components/feedback';
 
 // ── EOLs Tab — with SQL preview ──
 function EOLForm({ projectId, initial, onSaved, onCancel }: {
@@ -202,7 +203,15 @@ export function EOLsTab({ projectId, eols, reload }: { projectId: number; eols: 
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => { setCopyingFrom(eol); setShowForm(false); }} className="px-2 py-1 bg-muted text-muted-foreground text-xs rounded hover:bg-border">Copy</button>
-                  <button onClick={() => api.deleteEOL(eol.id).then(reload)} className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
+                  <button onClick={async () => {
+                    if (!await confirmAction({
+                      title: `Delete ${eol.name}?`, confirmLabel: 'Delete training spine', destructive: true,
+                      body: 'Training specs built on this spine will no longer have one. Their runs and models are kept.',
+                    })) return;
+                    try { await api.deleteEOL(eol.id); notify.success(`Deleted ${eol.name}`); }
+                    catch (err) { notify.error('Delete failed', errorMessage(err)); }
+                    reload();
+                  }} className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
                 </div>
               </div>
               {isExpanded && (

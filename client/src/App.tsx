@@ -1,6 +1,7 @@
 import { useHashRoute } from './lib/route';
 import { ProjectDetail } from './pages/ProjectDetail';
 import { ProjectsList } from './pages/ProjectsList';
+import { FeedbackHost } from './components/feedback';
 
 // ════════════════════════════════════════════
 //  APP ROOT
@@ -24,6 +25,7 @@ function App() {
         {page.view === 'projects' && <ProjectsList navigate={navigate} />}
         {page.view === 'project' && <ProjectDetail projectId={page.id} tab={page.tab} navigate={navigate} />}
       </main>
+      <FeedbackHost />
     </div>
   );
 }

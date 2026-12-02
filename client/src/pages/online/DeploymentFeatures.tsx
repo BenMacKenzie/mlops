@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Deployment, DeploymentFeature, FeatureSchedule } from '../../types';
 import * as api from '../../api';
+import { notify } from '../../components/feedback';
 import { FEATURE_TYPE_LABEL, nextCronRun, timeUntil, describeSchedule, timeAgo } from '../../lib/schedule';
 
 // The features an online deployment serves from. Read-only: Deploy / Update model / Delete own the
@@ -18,7 +19,7 @@ export function DeploymentFeatures({ dep }: { dep: Deployment }) {
   const refresh = async () => {
     setRefreshing(true);
     try { setFeatures(await api.refreshDeploymentFeatures(dep.id)); }
-    catch (e: any) { alert(`Refresh failed: ${e.message}`); }
+    catch (e: any) { notify.error('Refresh failed', e.message); }
     finally { setRefreshing(false); }
   };
 

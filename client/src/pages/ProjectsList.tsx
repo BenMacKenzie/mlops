@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Project } from '../types';
 import * as api from '../api';
+import { confirmAction, notify, errorMessage } from '../components/feedback';
 import type { Page } from '../lib/route';
 
 // ════════════════════════════════════════════
@@ -67,7 +68,16 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
                 <td className="px-4 py-3">
                   <button
                     className="text-muted-foreground hover:text-destructive text-sm"
-                    onClick={(e) => { e.stopPropagation(); api.deleteProject(p.id).then(load); }}
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      if (!await confirmAction({
+                        title: `Delete ${p.name}?`, confirmLabel: 'Delete project', destructive: true,
+                        body: 'This removes the project and its training spines, specs, runs and deployments from this app. Endpoints, models, tables and jobs in Databricks are not deleted.',
+                      })) return;
+                      try { await api.deleteProject(p.id); notify.success(`Deleted ${p.name}`); }
+                      catch (err) { notify.error('Delete failed', errorMessage(err)); }
+                      load();
+                    }}
                   >Delete</button>
                 </td>
               </tr>

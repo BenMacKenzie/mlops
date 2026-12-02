@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { EOL, Run, TrainingSpec } from '../../types';
 import * as api from '../../api';
+import { notify, confirmAction } from '../../components/feedback';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FeatureSummary, FeatureBuilder } from './features';
 
@@ -37,7 +38,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       await api.updateTrainingSpec(specId, { name: next });
       reload();
     } catch (e: any) {
-      alert(`Rename failed: ${e.message}`);
+      notify.error('Rename failed', e.message);
     }
   };
 
@@ -68,7 +69,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
     let parameters: any = null;
     if (form.parameters.trim()) {
       try { parameters = JSON.parse(form.parameters); }
-      catch (e: any) { alert(`Parameters must be valid JSON (e.g. {"iterations": 100}): ${e.message}`); return; }
+      catch (e: any) { notify.error('Parameters must be valid JSON, e.g. {"iterations": 100}', e.message); return; }
     }
     const splitConfig = form.split_strategy !== 'none' ? { eval_pct: parseFloat(form.eval_pct), seed: parseInt(form.seed) } : null;
     const payload = {
@@ -87,7 +88,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
         await api.createTrainingSpec(projectId, payload);
       }
     } catch (e: any) {
-      alert(`Save failed: ${e.message}`);
+      notify.error('Save failed', e.message);
       return;
     }
     setForm(emptyForm);
@@ -122,7 +123,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       const run = await api.createSpecRun(specId);
       await api.launchSpecRun(run.id);
       reload();
-    } catch (e: any) { alert(`Launch failed: ${e.message}`); }
+    } catch (e: any) { notify.error('Launch failed', e.message); }
   };
 
   const registerModel = async (runId: number) => {
@@ -148,11 +149,12 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
     setDeletingSpecId(spec.id);
     try {
       const { runs: runIds, assets, blockers, kept, features } = await api.getTrainingSpecDeletePlan(spec.id);
-      if (blockers.length) { alert(`Can't delete spec "${spec.name}":\n\n• ${blockers.join('\n• ')}`); return; }
+      if (blockers.length) { notify.error(`Can't delete ${spec.name} yet`, `• ${blockers.join('\n• ')}`); return; }
       const runsLine = runIds.length ? `${runIds.length} run${runIds.length === 1 ? '' : 's'} (${runIds.join(', ')}) and their assets:` : 'No runs.';
-      if (!confirm(`Delete training spec "${spec.name}"?\n\n${runsLine}\n${runIds.length ? describeAssets(assets, kept) : ''}${features.delete.length ? `\n\nUC features (used by nothing else):\n${features.delete.map(f => `• ${f}`).join('\n')}` : ''}${features.keep.length ? `\n\nUC features kept:\n${features.keep.map(f => `• ${f}`).join('\n')}` : ''}\n\nThe training spine is shared and kept. This can't be undone (MLflow runs are soft-deleted for 30 days).`)) return;
+      if (!await confirmAction({ title: `Delete ${spec.name}?`, confirmLabel: 'Delete spec', destructive: true, body: `${runsLine}\n${runIds.length ? describeAssets(assets, kept) : ''}${features.delete.length ? `\n\nUC features (used by nothing else):\n${features.delete.map(f => `• ${f}`).join('\n')}` : ''}${features.keep.length ? `\n\nUC features kept:\n${features.keep.map(f => `• ${f}`).join('\n')}` : ''}\n\nThe training spine is shared and kept. This can't be undone (MLflow runs are soft-deleted for 30 days).` })) return;
       await api.deleteTrainingSpec(spec.id);
-    } catch (e: any) { alert(`Delete failed: ${e.message}`); }
+      notify.success(`Deleted ${spec.name}`);
+    } catch (e: any) { notify.error('Delete failed', e.message); }
     finally { setDeletingSpecId(null); await reload(); }
   };
 
@@ -161,13 +163,17 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
     setDeletingRunId(runId);
     try {
       const { assets, blockers, kept } = await api.getRunDeletePlan(runId);
-      if (blockers.length) { alert(`Can't delete run ${runId}:\n\n• ${blockers.join('\n• ')}`); return; }
-      if (!confirm(`Delete run ${runId} and all of its assets?\n\n${describeAssets(assets, kept)}\n\nThis can't be undone (MLflow runs are soft-deleted for 30 days).`)) return;
+      if (blockers.length) { notify.error(`Can't delete run ${runId} yet`, `• ${blockers.join('\n• ')}`); return; }
+      if (!await confirmAction({
+        title: `Delete run ${runId}?`, confirmLabel: 'Delete run', destructive: true,
+        body: `This also deletes:\n${describeAssets(assets, kept)}\n\nThis can't be undone (MLflow runs are soft-deleted for 30 days).`,
+      })) return;
       await api.deleteRun(runId);
+      notify.success(`Deleted run ${runId}`);
     } catch (e: any) {
       // A proxy error (e.g. 502 during a session refresh) can come back while the server is still deleting —
       // give it a moment, then reload so the list reflects what actually happened.
-      alert(`Delete may not have completed: ${e.message}\n\nThe list will refresh in a few seconds.`);
+      notify.error('Delete may not have finished', `${e.message}\nThe list will refresh in a few seconds.`);
       setTimeout(() => { reload(); }, 4000);
     }
     finally { setDeletingRunId(null); await reload(); }
