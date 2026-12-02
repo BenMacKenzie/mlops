@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Button } from '@databricks/appkit-ui/react';
 import type { Project } from '../types';
 import * as api from '../api';
@@ -8,13 +8,13 @@ import type { Page } from '../lib/route';
 // ════════════════════════════════════════════
 //  PROJECTS LIST
 // ════════════════════════════════════════════
-export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
-  const [projects, setProjects] = useState<Project[]>([]);
+// The project list is owned by App so the sidebar and this page stay in sync; `reload` refreshes both.
+export function ProjectsList({ navigate, projects, reload }: {
+  navigate: (p: Page) => void; projects: Project[]; reload: () => void;
+}) {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', description: '', catalog: '', schema: '', model_name: '' });
-
-  const load = useCallback(() => { api.getProjects().then(setProjects); }, []);
-  useEffect(() => { load(); }, [load]);
+  const load = reload;
 
   const submit = async () => {
     await api.createProject(form as Omit<Project, 'id'>);

@@ -83,9 +83,9 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
       </div>
 
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-medium">Batch deployments</h2>
+        <h2 className="text-lg font-medium">Batch scoring jobs</h2>
         <Button variant={showForm ? 'outline' : 'default'} onClick={() => (showForm ? setShowForm(false) : openForm())}>
-          {showForm ? 'Cancel' : 'New batch deployment'}
+          {showForm ? 'Cancel' : 'New batch job'}
         </Button>
       </div>
 
@@ -192,7 +192,7 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
           const next = b.cron_expression && !b.paused ? nextCronRun(b.cron_expression, b.timezone_id) : null;
           return (
             <div key={b.id} className="p-4 bg-card rounded-lg border">
-              <div className="flex justify-between items-start">
+              <div className="flex flex-wrap justify-between gap-3 items-start">
                 <div className="text-sm">
                   <h3 className="font-medium text-base">
                     {b.name} <StatusBadge status={b.job_error ? 'FAILED' : b.paused ? 'PAUSED' : b.cron_expression ? 'ACTIVE' : 'NOT_STARTED'} />
@@ -201,9 +201,9 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
                     Model: <span className="font-mono">{b.model_name.split('.').pop()}@{b.model_alias}</span>
                     {lastOk?.model_version && <span> (last run used v{lastOk.model_version})</span>}
                   </div>
-                  <div className="text-muted-foreground">Input: <span className="font-mono">{b.input_table || (b.input_sql?.match(/\bFROM\s+([\w`.]+)/i)?.[1]?.replace(/`/g, '') ?? 'SQL query')}</span>
+                  <div className="text-muted-foreground">Input: <span className="font-mono break-all">{b.input_table || (b.input_sql?.match(/\bFROM\s+([\w`.]+)/i)?.[1]?.replace(/`/g, '') ?? 'SQL query')}</span>
                     <span className="text-faint"> · {b.ts_col} = run time</span></div>
-                  <div className="text-muted-foreground">Output: <span className="font-mono">{b.output_table}</span></div>
+                  <div className="text-muted-foreground">Output: <span className="font-mono break-all">{b.output_table}</span></div>
                   <div className="text-muted-foreground">
                     Schedule: {b.cron_expression ? describeCron(b.cron_expression, b.timezone_id) : 'manual only'}
                     {b.paused && <span className="text-warn"> · paused</span>}

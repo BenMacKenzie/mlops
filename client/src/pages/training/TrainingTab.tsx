@@ -3,8 +3,35 @@ import { Button } from '@databricks/appkit-ui/react';
 import type { EOL, Run, TrainingSpec } from '../../types';
 import * as api from '../../api';
 import { notify, confirmAction, errorMessage } from '../../components/feedback';
+import { formatScore, otherMetrics, runScore } from '../../lib/metrics';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FeatureSummary, FeatureBuilder } from './features';
+
+// Headline score in the cell; every other metric in a short secondary line (full values on hover).
+function MetricsCell({ run, taskType }: { run: Run; taskType: TrainingSpec['task_type'] }) {
+  const score = runScore(run, taskType);
+  const rest = otherMetrics(run, score);
+  if (!score && rest.length === 0) return <span className="text-faint">—</span>;
+  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(3));
+  return (
+    <div title={rest.map(([k, v]) => `${k}: ${v}`).join('\n') || undefined}>
+      {score && (
+        <div className="whitespace-nowrap tabular-nums">
+          <span className="text-faint">{score.label} </span>
+          <span className="font-medium">{formatScore(score)}</span>
+          {score.spread !== null && <span className="text-faint"> ± {score.spread.toFixed(3)}</span>}
+        </div>
+      )}
+      {rest.length > 0 && (
+        <div className="mt-0.5 max-w-[46ch] truncate text-[12px] text-faint">
+          {rest.filter(([k]) => !k.endsWith('-std'))
+            .map(([k, v]) => `${k.replace(/^eval_/, '').replace(/-mean$/, '')} ${fmt(v)}`).join(', ')}
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 // ════════════════════════════════════════════
 //  TRAINING SPEC TAB
@@ -182,10 +209,6 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
 
   const host = runs[0]?.databricks_run_url?.match(/^https?:\/\/[^/]+/)?.[0] || '';
 
-  const formatMetrics = (metrics: Record<string, any> | null) => {
-    if (!metrics) return '-';
-    return Object.entries(metrics).map(([k, v]) => `${k}=${typeof v === 'number' ? v.toFixed(4) : v}`).join(', ');
-  };
 
   return (
     <div>
@@ -411,7 +434,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                                  >{registeringId === r.id ? 'Registering…' : 'Register'}</Button>
                                 ) : '-'}
                               </td>
-                              <td className="px-3 py-2 font-mono text-xs">{formatMetrics(r.eval_metrics)}</td>
+                              <td className="px-3 py-2 text-sm"><MetricsCell run={r} taskType={spec.task_type} /></td>
                               <td className="px-3 py-2 text-xs space-x-2">
                                 {r.databricks_run_url && <a href={r.databricks_run_url} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Job</a>}
                                 {r.mlflow_experiment_id && <a href={r.mlflow_run_id ? `${host}/ml/experiments/${r.mlflow_experiment_id}/runs/${r.mlflow_run_id}` : `${host}/ml/experiments/${r.mlflow_experiment_id}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">MLflow</a>}

@@ -77,9 +77,9 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-medium">Deployments</h2>
+        <h2 className="text-lg font-medium">Online endpoints</h2>
         <Button variant={showForm ? 'outline' : 'default'} onClick={() => setShowForm(!showForm)}>
-          {showForm ? 'Cancel' : 'New deployment'}
+          {showForm ? 'Cancel' : 'New endpoint'}
         </Button>
       </div>
 
