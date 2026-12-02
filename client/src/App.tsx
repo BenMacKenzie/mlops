@@ -30,23 +30,36 @@ function useHashRoute(): [Page, (p: Page) => void] {
 // ════════════════════════════════════════════
 //  STATUS BADGE
 // ════════════════════════════════════════════
+// Plain-language status with a coloured dot: green = live/done, blue = in progress,
+// amber = needs attention, red = failed, grey = not started. Unknown values fall back
+// to sentence-cased text so nothing raw like NOT_MATERIALIZED reaches the screen.
+const STATUS_STYLE: Record<string, { label: string; tone: 'live' | 'info' | 'warn' | 'bad' | 'idle' }> = {
+  NOT_STARTED: { label: 'Not started', tone: 'idle' },
+  PENDING: { label: 'Pending', tone: 'warn' },
+  MATERIALIZING: { label: 'Materializing', tone: 'info' },
+  RUNNING: { label: 'Running', tone: 'info' },
+  READY: { label: 'Ready', tone: 'live' },
+  SUCCESS: { label: 'Succeeded', tone: 'live' },
+  ACTIVE: { label: 'Scheduled', tone: 'live' },
+  PAUSED: { label: 'Paused', tone: 'warn' },
+  NOT_MATERIALIZED: { label: 'Not materialized', tone: 'idle' },
+  SERVING: { label: 'Serving', tone: 'live' },
+  FAILED: { label: 'Failed', tone: 'bad' },
+};
+const TONE_CLASS = {
+  live: 'text-live', info: 'text-info', warn: 'text-warn', bad: 'text-destructive', idle: 'text-faint',
+};
+
 function StatusBadge({ status }: { status: string }) {
-  const colors: Record<string, string> = {
-    NOT_STARTED: 'bg-gray-200 text-gray-700',
-    PENDING: 'bg-yellow-100 text-yellow-800',
-    MATERIALIZING: 'bg-blue-100 text-blue-800',
-    RUNNING: 'bg-blue-100 text-blue-800',
-    READY: 'bg-green-100 text-green-800',
-    SUCCESS: 'bg-green-100 text-green-800',
-    ACTIVE: 'bg-green-100 text-green-800',
-    PAUSED: 'bg-amber-100 text-amber-800',
-    NOT_MATERIALIZED: 'bg-gray-200 text-gray-700',
-    SERVING: 'bg-indigo-100 text-indigo-800',
-    FAILED: 'bg-red-100 text-red-800',
+  const key = (status || '').toUpperCase();
+  const s = STATUS_STYLE[key] ?? {
+    label: key ? key.charAt(0) + key.slice(1).toLowerCase().replace(/_/g, ' ') : 'Unknown',
+    tone: 'idle' as const,
   };
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[status] || 'bg-gray-100'}`}>
-      {status}
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${TONE_CLASS[s.tone]}`}>
+      <span className={`size-1.5 rounded-full bg-current ${s.tone === 'info' ? 'animate-pulse' : ''}`} aria-hidden="true" />
+      {s.label}
     </span>
   );
 }
@@ -72,56 +85,56 @@ function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Projects</h1>
-        <button onClick={() => setShowForm(!showForm)} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+        <h1 className="text-[26px] font-semibold tracking-tight">Projects</h1>
+        <button onClick={() => setShowForm(!showForm)} className="px-4 py-2 bg-primary text-white rounded hover:bg-primary-hover">
           New Project
         </button>
       </div>
 
       {showForm && (
-        <div className="mb-6 p-4 border rounded-lg bg-white shadow">
+        <div className="mb-6 p-4 border rounded-lg bg-card">
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium text-gray-700 mb-1">name</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-blue-500 focus:outline-none" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-            <div className="col-span-2"><label className="block text-sm font-medium text-gray-700 mb-1">description</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-blue-500 focus:outline-none" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1">catalog</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-blue-500 focus:outline-none" value={form.catalog} onChange={(e) => setForm({ ...form, catalog: e.target.value })} placeholder="catalog name" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1">schema</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-blue-500 focus:outline-none" value={form.schema} onChange={(e) => setForm({ ...form, schema: e.target.value })} /></div>
-            <div className="col-span-2"><label className="block text-sm font-medium text-gray-700 mb-1">model name <span className="text-xs text-gray-400">(for UC model registry — defaults to project name)</span></label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-blue-500 focus:outline-none" value={form.model_name} onChange={(e) => setForm({ ...form, model_name: e.target.value })} placeholder={(form.name || 'project name').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')} /></div>
+            <div><label className="block text-sm font-medium text-foreground mb-1">name</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-ring focus:outline-none" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div className="col-span-2"><label className="block text-sm font-medium text-foreground mb-1">description</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-ring focus:outline-none" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+            <div><label className="block text-sm font-medium text-foreground mb-1">catalog</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-ring focus:outline-none" value={form.catalog} onChange={(e) => setForm({ ...form, catalog: e.target.value })} placeholder="catalog name" /></div>
+            <div><label className="block text-sm font-medium text-foreground mb-1">schema</label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-ring focus:outline-none" value={form.schema} onChange={(e) => setForm({ ...form, schema: e.target.value })} /></div>
+            <div className="col-span-2"><label className="block text-sm font-medium text-foreground mb-1">model name <span className="text-xs text-faint">(for UC model registry — defaults to project name)</span></label><input className="w-full px-3 py-2 border rounded focus:ring-2 focus:ring-ring focus:outline-none" value={form.model_name} onChange={(e) => setForm({ ...form, model_name: e.target.value })} placeholder={(form.name || 'project name').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')} /></div>
           </div>
           <div className="mt-3 flex gap-2">
-            <button onClick={submit} className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">Create</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300">Cancel</button>
+            <button onClick={submit} className="px-4 py-2 bg-primary text-white rounded hover:bg-primary-hover">Create</button>
+            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-muted rounded hover:bg-border">Cancel</button>
           </div>
         </div>
       )}
 
-      <div className="bg-white rounded-lg shadow overflow-hidden">
+      <div className="bg-card rounded-lg border overflow-hidden">
         <table className="w-full text-left">
-          <thead className="bg-gray-50">
+          <thead className="bg-subtle">
             <tr>
-              <th className="px-4 py-3 text-sm font-medium text-gray-500">Name</th>
-              <th className="px-4 py-3 text-sm font-medium text-gray-500">Catalog</th>
-              <th className="px-4 py-3 text-sm font-medium text-gray-500">Schema</th>
-              <th className="px-4 py-3 text-sm font-medium text-gray-500">Description</th>
-              <th className="px-4 py-3 text-sm font-medium text-gray-500"></th>
+              <th className="px-4 py-3 text-sm font-medium text-muted-foreground">Name</th>
+              <th className="px-4 py-3 text-sm font-medium text-muted-foreground">Catalog</th>
+              <th className="px-4 py-3 text-sm font-medium text-muted-foreground">Schema</th>
+              <th className="px-4 py-3 text-sm font-medium text-muted-foreground">Description</th>
+              <th className="px-4 py-3 text-sm font-medium text-muted-foreground"></th>
             </tr>
           </thead>
           <tbody className="divide-y">
             {projects.map((p) => (
-              <tr key={p.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate({ view: 'project', id: p.id, tab: 'overview' })}>
-                <td className="px-4 py-3 font-medium text-blue-600">{p.name}</td>
-                <td className="px-4 py-3 text-sm text-gray-500">{p.catalog}</td>
-                <td className="px-4 py-3 text-sm text-gray-500">{p.schema}</td>
-                <td className="px-4 py-3 text-sm text-gray-500">{p.description}</td>
+              <tr key={p.id} className="hover:bg-subtle cursor-pointer" onClick={() => navigate({ view: 'project', id: p.id, tab: 'overview' })}>
+                <td className="px-4 py-3 font-medium text-foreground">{p.name}</td>
+                <td className="px-4 py-3 text-sm text-muted-foreground">{p.catalog}</td>
+                <td className="px-4 py-3 text-sm text-muted-foreground">{p.schema}</td>
+                <td className="px-4 py-3 text-sm text-muted-foreground">{p.description}</td>
                 <td className="px-4 py-3">
                   <button
-                    className="text-red-500 hover:text-red-700 text-sm"
+                    className="text-muted-foreground hover:text-destructive text-sm"
                     onClick={(e) => { e.stopPropagation(); api.deleteProject(p.id).then(load); }}
                   >Delete</button>
                 </td>
               </tr>
             ))}
             {projects.length === 0 && (
-              <tr><td colSpan={5} className="px-4 py-8 text-center text-gray-400">No projects yet</td></tr>
+              <tr><td colSpan={5} className="px-4 py-8 text-center text-faint">No projects yet</td></tr>
             )}
           </tbody>
         </table>
@@ -154,20 +167,20 @@ function ProjectDetail({ projectId, tab, navigate }: { projectId: number; tab: s
   if (!project) return <div className="text-center py-8">Loading...</div>;
 
   const tabs = ['overview', 'eols', 'training', 'deployment', 'batch'];
-  const tabLabels: Record<string, string> = { deployment: 'Online Deployment', batch: 'Batch Deployment' };
+  const tabLabels: Record<string, string> = { overview: 'Overview', eols: 'Training spines', training: 'Training', deployment: 'Online deployment', batch: 'Batch scoring' };
 
   return (
     <div>
       <div className="flex items-center gap-3 mb-4">
-        <button onClick={() => navigate({ view: 'projects' })} className="text-blue-600 hover:text-blue-800">&larr; Projects</button>
-        <h1 className="text-2xl font-bold">{project.name}</h1>
+        <button onClick={() => navigate({ view: 'projects' })} className="text-muted-foreground hover:text-foreground">&larr; Projects</button>
+        <h1 className="text-[26px] font-semibold tracking-tight">{project.name}</h1>
       </div>
 
       <div className="flex gap-1 mb-6 border-b">
         {tabs.map((t) => (
           <button
             key={t}
-            className={`px-4 py-2 text-sm font-medium capitalize ${tab === t ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+            className={`px-4 py-2 text-sm font-medium ${tab === t ? 'border-b-2 border-primary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             onClick={() => navigate({ view: 'project', id: projectId, tab: t })}
           >{tabLabels[t] || t}</button>
         ))}
@@ -188,20 +201,20 @@ function OverviewTab({ project, eols, trainingSpecs, specRuns }: {
 }) {
   return (
     <div className="grid grid-cols-2 gap-6">
-      <div className="bg-white p-4 rounded-lg shadow">
+      <div className="bg-card p-4 rounded-lg border">
         <h3 className="font-medium mb-3">Project Info</h3>
         <dl className="space-y-2 text-sm">
-          <div><dt className="text-gray-500">Catalog</dt><dd className="font-mono">{project.catalog}</dd></div>
-          <div><dt className="text-gray-500">Schema</dt><dd className="font-mono">{project.schema}</dd></div>
-          <div><dt className="text-gray-500">Model Name</dt><dd className="font-mono">{(project.model_name || project.name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')}</dd></div>
+          <div><dt className="text-muted-foreground">Catalog</dt><dd className="font-mono">{project.catalog}</dd></div>
+          <div><dt className="text-muted-foreground">Schema</dt><dd className="font-mono">{project.schema}</dd></div>
+          <div><dt className="text-muted-foreground">Model Name</dt><dd className="font-mono">{(project.model_name || project.name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')}</dd></div>
         </dl>
       </div>
-      <div className="bg-white p-4 rounded-lg shadow">
+      <div className="bg-card p-4 rounded-lg border">
         <h3 className="font-medium mb-3">Summary</h3>
         <div className="grid grid-cols-3 gap-4 text-center">
-          <div className="p-3 bg-gray-50 rounded"><div className="text-2xl font-bold">{eols.length}</div><div className="text-xs text-gray-500">EOLs</div></div>
-          <div className="p-3 bg-gray-50 rounded"><div className="text-2xl font-bold">{trainingSpecs.length}</div><div className="text-xs text-gray-500">Training Specs</div></div>
-          <div className="p-3 bg-gray-50 rounded"><div className="text-2xl font-bold">{specRuns.length}</div><div className="text-xs text-gray-500">Runs</div></div>
+          <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{eols.length}</div><div className="text-xs text-muted-foreground">Training spines</div></div>
+          <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{trainingSpecs.length}</div><div className="text-xs text-muted-foreground">Training Specs</div></div>
+          <div className="p-3 bg-subtle rounded"><div className="text-[26px] font-semibold tracking-tight">{specRuns.length}</div><div className="text-xs text-muted-foreground">Runs</div></div>
         </div>
       </div>
     </div>
@@ -276,7 +289,7 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
   const colLabel = (c: { name: string; type: string }) => `${c.name} (${c.type})`;
 
   return (
-    <div className="mb-4 p-4 border rounded-lg bg-white shadow">
+    <div className="mb-4 p-4 border rounded-lg bg-card">
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2"><label className="block text-sm font-medium mb-1">Name</label><input className="w-full px-3 py-2 border rounded" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
         <div className="col-span-2">
@@ -287,15 +300,15 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
             placeholder="SELECT entity keys, observation timestamp, label, and any request fields FROM ..." />
           <div className="mt-1 flex gap-2">
             <button onClick={() => detect(form.sql_definition, true)} disabled={detecting || !form.sql_definition.trim()}
-              className="px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:bg-gray-300"
+              className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50"
             >{detecting ? 'Detecting...' : 'Detect columns'}</button>
             <button onClick={() => runPreview(form.sql_definition)} disabled={previewing || !form.sql_definition}
-              className="px-3 py-1 bg-gray-600 text-white text-xs rounded hover:bg-gray-700 disabled:bg-gray-300"
+              className="px-3 py-1 bg-foreground text-white text-xs rounded hover:bg-foreground/85 disabled:opacity-50"
             >{previewing ? 'Running...' : 'Preview SQL'}</button>
-            {stale && <span className="text-xs text-amber-600 self-center">SQL changed — detect columns again</span>}
+            {stale && <span className="text-xs text-warn self-center">SQL changed — detect columns again</span>}
           </div>
         </div>
-        {detectError && <div className="col-span-2 text-sm text-red-500 bg-red-50 p-2 rounded">{detectError}</div>}
+        {detectError && <div className="col-span-2 text-sm text-destructive bg-danger-soft p-2 rounded">{detectError}</div>}
         {cols && (
           <>
             <div>
@@ -313,7 +326,7 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
               </select>
             </div>
             <div className="col-span-2">
-              <label className="block text-sm font-medium mb-1">Entity Columns <span className="text-gray-400 font-normal">(lookup / group-by keys)</span></label>
+              <label className="block text-sm font-medium mb-1">Entity Columns <span className="text-faint font-normal">(lookup / group-by keys)</span></label>
               <div className="flex flex-wrap gap-x-4 gap-y-1 border rounded p-2">
                 {cols.filter((c) => c.name !== form.label_column && c.name !== form.timestamp_column).map((c) => (
                   <label key={c.name} className="flex items-center gap-1.5 text-sm cursor-pointer">
@@ -323,17 +336,17 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
                 ))}
               </div>
             </div>
-            <div className="col-span-2 text-xs text-gray-600 bg-gray-50 p-2 rounded">
+            <div className="col-span-2 text-xs text-muted-foreground bg-subtle p-2 rounded">
               <span className="font-medium">Request fields</span> (sent by the requesting system at scoring time; model features unless excluded in the training spec):{' '}
-              {requestFields.length ? <span className="font-mono">{requestFields.map((c) => c.name).join(', ')}</span> : <span className="text-gray-400">none</span>}
+              {requestFields.length ? <span className="font-mono">{requestFields.map((c) => c.name).join(', ')}</span> : <span className="text-faint">none</span>}
             </div>
           </>
         )}
-        {previewError && <div className="col-span-2 text-sm text-red-500 bg-red-50 p-2 rounded">{previewError}</div>}
+        {previewError && <div className="col-span-2 text-sm text-destructive bg-danger-soft p-2 rounded">{previewError}</div>}
         {preview && (
           <div className="col-span-2 max-h-48 overflow-auto border rounded">
             <table className="w-full text-xs font-mono">
-              <thead className="bg-gray-100 sticky top-0">
+              <thead className="bg-muted sticky top-0">
                 <tr>{preview.rows[0] && Object.keys(preview.rows[0]).map((k) => <th key={k} className="px-2 py-1 text-left">{k}</th>)}</tr>
               </thead>
               <tbody>
@@ -342,14 +355,14 @@ function EOLForm({ projectId, initial, onSaved, onCancel }: {
                 ))}
               </tbody>
             </table>
-            <div className="text-xs text-gray-400 p-1">{preview.count} rows (showing first 20)</div>
+            <div className="text-xs text-faint p-1">{preview.count} rows (showing first 20)</div>
           </div>
         )}
       </div>
       <div className="mt-3 flex gap-2">
-        <button onClick={submit} disabled={!!missing} className="px-4 py-2 bg-green-600 text-white rounded text-sm disabled:bg-gray-300">Save</button>
-        <button onClick={onCancel} className="px-4 py-2 bg-gray-200 rounded text-sm">Cancel</button>
-        {missing && <span className="text-xs text-gray-500 self-center">Needs {missing}</span>}
+        <button onClick={submit} disabled={!!missing} className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-50">Save</button>
+        <button onClick={onCancel} className="px-4 py-2 bg-muted rounded text-sm">Cancel</button>
+        {missing && <span className="text-xs text-muted-foreground self-center">Needs {missing}</span>}
       </div>
     </div>
   );
@@ -369,9 +382,9 @@ function EOLsTab({ projectId, eols, reload }: { projectId: number; eols: EOL[]; 
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-medium">Entity Observation Labels</h2>
-        <button onClick={() => { setShowForm(!showForm); setCopyingFrom(null); }} className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700">
-          {showForm ? 'Cancel' : 'Add EOL'}
+        <div><h2 className="text-lg font-semibold">Training spines</h2><p className="text-sm text-muted-foreground">Each row is one observation: entity keys, when it happened, and the label. Features are joined onto these rows.</p></div>
+        <button onClick={() => { setShowForm(!showForm); setCopyingFrom(null); }} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
+          {showForm ? 'Cancel' : 'Add training spine'}
         </button>
       </div>
 
@@ -394,40 +407,40 @@ function EOLsTab({ projectId, eols, reload }: { projectId: number; eols: EOL[]; 
         {eols.map((eol) => {
           const isExpanded = expandedId === eol.id;
           return (
-            <div key={eol.id} className="p-4 bg-white rounded-lg shadow">
+            <div key={eol.id} className="p-4 bg-card rounded-lg border">
               <div className="flex justify-between items-start">
                 <div className="cursor-pointer flex-1" onClick={() => setExpandedId(isExpanded ? null : eol.id)}>
                   <h3 className="font-medium">
-                    <span className="text-gray-400 mr-1">{isExpanded ? '▾' : '▸'}</span>
+                    <span className="text-faint mr-1">{isExpanded ? '▾' : '▸'}</span>
                     {eol.name}
                   </h3>
-                  <div className="text-sm text-gray-500 mt-1">
+                  <div className="text-sm text-muted-foreground mt-1">
                     Label: <span className="font-mono">{eol.label_column}</span> | Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
                     {eol.timestamp_column && <> | Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => { setCopyingFrom(eol); setShowForm(false); }} className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded hover:bg-gray-200">Copy</button>
-                  <button onClick={() => api.deleteEOL(eol.id).then(reload)} className="text-red-500 text-sm">Delete</button>
+                  <button onClick={() => { setCopyingFrom(eol); setShowForm(false); }} className="px-2 py-1 bg-muted text-muted-foreground text-xs rounded hover:bg-border">Copy</button>
+                  <button onClick={() => api.deleteEOL(eol.id).then(reload)} className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
                 </div>
               </div>
               {isExpanded && (
                 <div className="mt-3 border-t pt-3">
                   <div className="grid grid-cols-2 gap-2 text-sm mb-2">
-                    <div><span className="text-gray-500">Label Column:</span> <span className="font-mono">{eol.label_column}</span></div>
-                    <div><span className="text-gray-500">Entity Columns:</span> <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span></div>
-                    {eol.timestamp_column && <div><span className="text-gray-500">Timestamp Column:</span> <span className="font-mono">{eol.timestamp_column}</span></div>}
+                    <div><span className="text-muted-foreground">Label Column:</span> <span className="font-mono">{eol.label_column}</span></div>
+                    <div><span className="text-muted-foreground">Entity Columns:</span> <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span></div>
+                    {eol.timestamp_column && <div><span className="text-muted-foreground">Timestamp Column:</span> <span className="font-mono">{eol.timestamp_column}</span></div>}
                   </div>
                   <div>
-                    <div className="text-sm text-gray-500 mb-1">SQL Definition:</div>
-                    <pre className="p-2 bg-gray-50 rounded text-xs font-mono overflow-x-auto whitespace-pre-wrap">{eol.sql_definition}</pre>
+                    <div className="text-sm text-muted-foreground mb-1">SQL Definition:</div>
+                    <pre className="p-2 bg-subtle rounded text-xs font-mono overflow-x-auto whitespace-pre-wrap">{eol.sql_definition}</pre>
                   </div>
                 </div>
               )}
             </div>
           );
         })}
-        {eols.length === 0 && <div className="text-center py-8 text-gray-400">No EOLs defined yet</div>}
+        {eols.length === 0 && <div className="text-center py-8 text-faint">No training spines yet. Add one to define the rows your features join onto.</div>}
       </div>
     </div>
   );
@@ -497,41 +510,41 @@ function FeatureSummary({ spec, onChanged, locked }: {
       <div className="flex items-center justify-between mb-2">
         <button
           onClick={() => setOpen(o => !o)}
-          className="text-xs font-medium text-gray-500 hover:text-gray-700 flex items-center gap-1"
+          className="text-xs font-medium text-muted-foreground hover:text-foreground flex items-center gap-1"
         >
-          <span className="text-gray-400">{open ? '▾' : '▸'}</span>
+          <span className="text-faint">{open ? '▾' : '▸'}</span>
           Training Features ({included.length} of {outputs.length} included)
-          {locked && <span className="ml-2 text-gray-400">— locked</span>}
-          {dirty && !locked && <span className="ml-2 text-amber-600">— unsaved</span>}
+          {locked && <span className="ml-2 text-faint">— locked</span>}
+          {dirty && !locked && <span className="ml-2 text-warn">— unsaved</span>}
         </button>
         {open && !locked && (
           <div className="flex gap-2">
             {dirty && (
-              <button onClick={reset} className="px-2 py-1 text-xs text-gray-500 hover:text-gray-700">Reset</button>
+              <button onClick={reset} className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground">Reset</button>
             )}
             <button
               onClick={save}
               disabled={!dirty || saving}
-              className="px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:bg-gray-300"
+              className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50"
             >{saving ? 'Saving...' : 'Save'}</button>
           </div>
         )}
       </div>
       {open && (
       <table className="w-full text-left text-sm border rounded overflow-hidden">
-        <thead className="bg-gray-50">
+        <thead className="bg-subtle">
           <tr>
-            <th className="px-3 py-1.5 font-medium text-gray-500 w-16">Include</th>
-            <th className="px-3 py-1.5 font-medium text-gray-500">Column</th>
-            <th className="px-3 py-1.5 font-medium text-gray-500">Source</th>
-            <th className="px-3 py-1.5 font-medium text-gray-500">Type</th>
+            <th className="px-3 py-1.5 font-medium text-muted-foreground w-16">Include</th>
+            <th className="px-3 py-1.5 font-medium text-muted-foreground">Column</th>
+            <th className="px-3 py-1.5 font-medium text-muted-foreground">Source</th>
+            <th className="px-3 py-1.5 font-medium text-muted-foreground">Type</th>
           </tr>
         </thead>
         <tbody className="divide-y">
           {outputs.map((o, i) => {
             const isExcluded = pending.has(o.name);
             return (
-              <tr key={`${o.name}-${o.source}-${i}`} className={isExcluded ? 'bg-gray-50 text-gray-400' : ''}>
+              <tr key={`${o.name}-${o.source}-${i}`} className={isExcluded ? 'bg-subtle text-faint' : ''}>
                 <td className="px-3 py-1.5">
                   <input
                     type="checkbox"
@@ -544,10 +557,10 @@ function FeatureSummary({ spec, onChanged, locked }: {
                 <td className="px-3 py-1.5 font-mono text-xs">{o.source}</td>
                 <td className="px-3 py-1.5">
                   {o.sourceType === 'lookup'
-                    ? <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">Lookup</span>
+                    ? <span className="text-xs bg-live-soft text-live px-1.5 py-0.5 rounded">Lookup</span>
                     : o.sourceType === 'on_demand'
-                      ? <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">On-Demand</span>
-                      : <span className="text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">Declarative</span>}
+                      ? <span className="text-xs bg-info-soft text-info px-1.5 py-0.5 rounded">On-Demand</span>
+                      : <span className="text-xs bg-muted text-foreground px-1.5 py-0.5 rounded">Declarative</span>}
                 </td>
               </tr>
             );
@@ -629,25 +642,25 @@ function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked }: {
   };
 
   const typeBadge = (type: string) => {
-    if (type === 'lookup') return <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">Lookup</span>;
-    if (type === 'on_demand') return <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">On-Demand</span>;
-    return <span className="text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">Declarative</span>;
+    if (type === 'lookup') return <span className="text-xs bg-live-soft text-live px-1.5 py-0.5 rounded">Lookup</span>;
+    if (type === 'on_demand') return <span className="text-xs bg-info-soft text-info px-1.5 py-0.5 rounded">On-Demand</span>;
+    return <span className="text-xs bg-muted text-foreground px-1.5 py-0.5 rounded">Declarative</span>;
   };
 
   return (
     <div className="flex gap-4 mt-3" style={{ minHeight: 300 }}>
       {/* Left panel — entry list */}
-      <div className="w-1/3 border rounded bg-white">
+      <div className="w-1/3 border rounded bg-card">
         <div className="p-2 border-b flex items-center justify-between">
           <span className="text-sm font-medium">Features ({entries.length})</span>
           {!locked && (
             <div className="relative" ref={menuRef}>
-              <button onClick={() => setMenuOpen(o => !o)} className="px-2 py-1 text-xs bg-green-600 text-white rounded">+ Add</button>
+              <button onClick={() => setMenuOpen(o => !o)} className="px-2 py-1 text-xs bg-primary text-white rounded">+ Add</button>
               {menuOpen && (
-                <div className="absolute right-0 mt-1 bg-white border rounded shadow-lg z-10 min-w-[140px]">
-                  <button onClick={() => { setAdding('lookup'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50">Lookup</button>
-                  <button onClick={() => { setAdding('on_demand'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50">On-Demand</button>
-                  <button onClick={() => { setAdding('declarative'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50">Declarative</button>
+                <div className="absolute right-0 mt-1 bg-card border rounded shadow-lg z-10 min-w-[140px]">
+                  <button onClick={() => { setAdding('lookup'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">Lookup</button>
+                  <button onClick={() => { setAdding('on_demand'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">On-Demand</button>
+                  <button onClick={() => { setAdding('declarative'); setSelectedId(null); setMenuOpen(false); }} className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle">Declarative</button>
                 </div>
               )}
             </div>
@@ -658,31 +671,31 @@ function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked }: {
             <div
               key={e.id}
               onClick={() => { setSelectedId(e.id); setAdding(null); }}
-              className={`flex items-center justify-between px-3 py-2 cursor-pointer text-sm ${selectedId === e.id ? 'bg-blue-50 border-l-2 border-blue-500' : 'hover:bg-gray-50'}`}
+              className={`flex items-center justify-between px-3 py-2 cursor-pointer text-sm ${selectedId === e.id ? 'bg-info-soft border-l-2 border-primary' : 'hover:bg-subtle'}`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 {typeBadge(e.feature_type)}
                 <span className="font-mono text-xs truncate">{entryLabel(e)}</span>
               </div>
               {!locked && (
-                <button onClick={(ev) => { ev.stopPropagation(); handleDelete(e.id); }} className="text-red-400 hover:text-red-600 text-xs ml-2 shrink-0">x</button>
+                <button onClick={(ev) => { ev.stopPropagation(); handleDelete(e.id); }} className="text-faint hover:text-destructive text-xs ml-2 shrink-0" aria-label="Delete feature">✕</button>
               )}
             </div>
           ))}
           {adding && (
-            <div className="flex items-center justify-between px-3 py-2 text-sm bg-blue-50 border-l-2 border-blue-500 border-dashed">
+            <div className="flex items-center justify-between px-3 py-2 text-sm bg-info-soft border-l-2 border-primary border-dashed">
               <div className="flex items-center gap-2 min-w-0">
                 {typeBadge(adding)}
-                <span className="font-mono text-xs italic text-gray-500 truncate">new {adding.replace('_', '-')}…</span>
+                <span className="font-mono text-xs italic text-muted-foreground truncate">new {adding.replace('_', '-')}…</span>
               </div>
             </div>
           )}
-          {entries.length === 0 && !adding && <div className="p-3 text-xs text-gray-400 text-center">No features yet</div>}
+          {entries.length === 0 && !adding && <div className="p-3 text-xs text-faint text-center">No features yet</div>}
         </div>
       </div>
 
       {/* Right panel — detail form */}
-      <div className="flex-1 border rounded bg-white p-3 overflow-y-auto max-h-[500px]">
+      <div className="flex-1 border rounded bg-card p-3 overflow-y-auto max-h-[500px]">
         {adding && (
           <FeatureEntryEditor
             mode="create"
@@ -712,7 +725,7 @@ function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked }: {
           />
         )}
         {!adding && !selectedEntry && (
-          <div className="flex items-center justify-center h-full text-sm text-gray-400">
+          <div className="flex items-center justify-center h-full text-sm text-faint">
             {entries.length > 0 ? 'Select an entry to view or edit' : 'Click + Add to create a feature entry'}
           </div>
         )}
@@ -938,13 +951,13 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
         <div className="text-sm font-medium">
           {mode === 'create' ? 'New' : ''} {featureType === 'lookup' ? 'Feature Lookup' : featureType === 'on_demand' ? 'On-Demand Feature' : 'Declarative Feature'}
         </div>
-        <button onClick={onCancel} className="text-xs text-gray-400 hover:text-gray-600">Close</button>
+        <button onClick={onCancel} className="text-xs text-faint hover:text-foreground">Close</button>
       </div>
 
       {/* Catalog / Schema — shared across all types */}
       <div className="grid grid-cols-2 gap-3 mb-3">
         <div>
-          <label className="block text-xs font-medium mb-1">Catalog {loadingUc === 'catalogs' && <span className="text-blue-500 text-xs">loading...</span>}</label>
+          <label className="block text-xs font-medium mb-1">Catalog {loadingUc === 'catalogs' && <span className="text-info text-xs">loading...</span>}</label>
           <select className="w-full px-2 py-1.5 border rounded text-sm" value={form.catalog} onChange={e => setForm({ ...form, catalog: e.target.value })} disabled={dis}>
             <option value="">Select...</option>
             {catalogs.map(c => <option key={c} value={c}>{c}</option>)}
@@ -973,20 +986,20 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             <label className="block text-xs font-medium mb-1">Feature Columns</label>
             <div className="max-h-40 overflow-y-auto border rounded p-2 space-y-1">
               {columns.map(col => (
-                <label key={col.name} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-gray-50 px-1 rounded">
+                <label key={col.name} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-subtle px-1 rounded">
                   <input type="checkbox" checked={form.selectedFeatures.includes(col.name)} onChange={() => toggleFeatureCol(col.name)} disabled={dis} />
-                  <span className="font-mono text-xs">{col.name}</span> <span className="text-gray-400 text-xs">({col.type})</span>
+                  <span className="font-mono text-xs">{col.name}</span> <span className="text-faint text-xs">({col.type})</span>
                 </label>
               ))}
-              {columns.length === 0 && <span className="text-xs text-gray-400">{form.table ? 'Loading...' : 'Select a table'}</span>}
+              {columns.length === 0 && <span className="text-xs text-faint">{form.table ? 'Loading...' : 'Select a table'}</span>}
             </div>
-            {form.selectedFeatures.length > 0 && <div className="text-xs text-gray-500 mt-1">{form.selectedFeatures.length} selected</div>}
+            {form.selectedFeatures.length > 0 && <div className="text-xs text-muted-foreground mt-1">{form.selectedFeatures.length} selected</div>}
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Lookup Key(s) <span className="text-gray-400">(EOL entity columns)</span></label>
+            <label className="block text-xs font-medium mb-1">Lookup Key(s) <span className="text-faint">(training spine entity columns)</span></label>
             <div className="border rounded p-2 space-y-1">
               {eolColumns.map(col => (
-                <label key={col} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-gray-50 px-1 rounded">
+                <label key={col} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-subtle px-1 rounded">
                   <input type="checkbox" checked={form.selectedLookupKeys.includes(col)} onChange={() => toggleLookupKey(col)} disabled={dis} />
                   <span className="font-mono text-xs">{col}</span>
                 </label>
@@ -1000,7 +1013,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
                 <input type="checkbox" checked={form.timestamp_lookup_key === selectedEol.timestamp_column}
                   onChange={e => setForm({ ...form, timestamp_lookup_key: e.target.checked ? selectedEol!.timestamp_column : '' })} disabled={dis} />
                 <span className="font-mono text-xs">{selectedEol.timestamp_column}</span>
-                <span className="text-gray-400 text-xs">(point-in-time join)</span>
+                <span className="text-faint text-xs">(point-in-time join)</span>
               </label>
             </div>
           )}
@@ -1022,7 +1035,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
               <option value="">Select...</option>
               {ucFunctions.map(f => <option key={f} value={f}>{f}</option>)}
             </select>
-            {ucFunctions.length === 0 && form.schema && <div className="text-xs text-gray-400 mt-1">No functions in {form.catalog}.{form.schema}</div>}
+            {ucFunctions.length === 0 && form.schema && <div className="text-xs text-faint mt-1">No functions in {form.catalog}.{form.schema}</div>}
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Output Column Name</label>
@@ -1037,9 +1050,9 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
                   <div key={param.name} className="flex items-center gap-2 px-3 py-2">
                     <div className="w-1/3">
                       <span className="font-mono text-xs font-medium">{param.name}</span>
-                      <span className="text-gray-400 text-xs ml-1">({param.type})</span>
+                      <span className="text-faint text-xs ml-1">({param.type})</span>
                     </div>
-                    <span className="text-gray-400 text-xs">&larr;</span>
+                    <span className="text-faint text-xs">&larr;</span>
                     <select className="flex-1 px-2 py-1 border rounded text-sm" value={form.bindings[param.name] || ''}
                       onChange={e => setForm(f => ({ ...f, bindings: { ...f.bindings, [param.name]: e.target.value } }))} disabled={dis}>
                       <option value="">Select source...</option>
@@ -1048,7 +1061,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
                           {lk.columns.map(col => <option key={`${lk.table}-${col}`} value={col}>{col}</option>)}
                         </optgroup>
                       ))}
-                      <optgroup label="EOL Columns">
+                      <optgroup label="Training spine columns">
                         {eolColumns.map(col => <option key={`eol-${col}`} value={col}>{col}</option>)}
                         {selectedEol?.timestamp_column && !eolColumns.includes(selectedEol.timestamp_column) && (
                           <option value={selectedEol.timestamp_column}>{selectedEol.timestamp_column} (timestamp)</option>
@@ -1070,7 +1083,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
       {featureType === 'declarative' && (
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">
-            <label className="block text-xs font-medium mb-1">Feature Name <span className="text-gray-400">(UC feature + training-table column)</span></label>
+            <label className="block text-xs font-medium mb-1">Feature Name <span className="text-faint">(UC feature + training-table column)</span></label>
             <input className="w-full px-2 py-1.5 border rounded font-mono text-sm" value={form.declarative_name}
               onChange={e => { setForm({ ...form, declarative_name: e.target.value }); setNameTouched(true); }}
               placeholder="e.g. sum_amount_30d" disabled={dis} />
@@ -1106,7 +1119,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </select>
             {/* The online store only materializes Last over a rolling window from a batch (Delta) source. */}
             {form.declarative_window_type === 'continuous' && form.declarative_function && form.declarative_function !== 'last' && (
-              <p className="text-xs text-amber-600 mt-1">Training only — a rolling {form.declarative_function} can't be served online. Use Sliding (e.g. 1d slide) to deploy.</p>
+              <p className="text-xs text-warn mt-1">Training only — a rolling {form.declarative_function} can't be served online. Use Sliding (e.g. 1d slide) to deploy.</p>
             )}
           </div>
           <div>
@@ -1120,11 +1133,11 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </div>
           )}
           <div>
-            <label className="block text-xs font-medium mb-1">Entity / group-by key(s) <span className="text-gray-400">(EOL entity columns)</span></label>
+            <label className="block text-xs font-medium mb-1">Entity / group-by key(s) <span className="text-faint">(training spine entity columns)</span></label>
             <div className="border rounded p-2 space-y-1">
-              {eolColumns.length === 0 && <div className="text-xs text-gray-400">No EOL entity columns</div>}
+              {eolColumns.length === 0 && <div className="text-xs text-faint">No entity columns on the training spine</div>}
               {eolColumns.map(col => (
-                <label key={col} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-gray-50 px-1 rounded">
+                <label key={col} className="flex items-center gap-1.5 text-sm cursor-pointer hover:bg-subtle px-1 rounded">
                   <input type="checkbox" checked={form.selectedLookupKeys.includes(col)} onChange={() => toggleLookupKey(col)} disabled={dis} />
                   <span className="font-mono text-xs">{col}</span>
                 </label>
@@ -1132,7 +1145,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Timestamp Column <span className="text-gray-400">(required)</span></label>
+            <label className="block text-xs font-medium mb-1">Timestamp Column <span className="text-faint">(required)</span></label>
             <select className="w-full px-2 py-1.5 border rounded text-sm" value={form.timestamp_lookup_key} onChange={e => setForm({ ...form, timestamp_lookup_key: e.target.value })} disabled={dis || columns.length === 0}>
               <option value="">Select...</option>
               {columns.map(col => <option key={col.name} value={col.name}>{col.name} ({col.type})</option>)}
@@ -1150,7 +1163,7 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
 
       {!isReadOnly && (
         <div className="mt-4 flex gap-2">
-          <button onClick={submit} className="px-4 py-2 bg-green-600 text-white rounded text-sm">{mode === 'create' ? 'Add' : 'Save'}</button>
+          <button onClick={submit} className="px-4 py-2 bg-primary text-white rounded text-sm">{mode === 'create' ? 'Add' : 'Save'}</button>
           <button onClick={onCancel} className="px-4 py-2 border rounded text-sm">Cancel</button>
         </div>
       )}
@@ -1304,7 +1317,7 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       const { runs: runIds, assets, blockers, kept, features } = await api.getTrainingSpecDeletePlan(spec.id);
       if (blockers.length) { alert(`Can't delete spec "${spec.name}":\n\n• ${blockers.join('\n• ')}`); return; }
       const runsLine = runIds.length ? `${runIds.length} run${runIds.length === 1 ? '' : 's'} (${runIds.join(', ')}) and their assets:` : 'No runs.';
-      if (!confirm(`Delete training spec "${spec.name}"?\n\n${runsLine}\n${runIds.length ? describeAssets(assets, kept) : ''}${features.delete.length ? `\n\nUC features (used by nothing else):\n${features.delete.map(f => `• ${f}`).join('\n')}` : ''}${features.keep.length ? `\n\nUC features kept:\n${features.keep.map(f => `• ${f}`).join('\n')}` : ''}\n\nThe EOL is shared and kept. This can't be undone (MLflow runs are soft-deleted for 30 days).`)) return;
+      if (!confirm(`Delete training spec "${spec.name}"?\n\n${runsLine}\n${runIds.length ? describeAssets(assets, kept) : ''}${features.delete.length ? `\n\nUC features (used by nothing else):\n${features.delete.map(f => `• ${f}`).join('\n')}` : ''}${features.keep.length ? `\n\nUC features kept:\n${features.keep.map(f => `• ${f}`).join('\n')}` : ''}\n\nThe training spine is shared and kept. This can't be undone (MLflow runs are soft-deleted for 30 days).`)) return;
       await api.deleteTrainingSpec(spec.id);
     } catch (e: any) { alert(`Delete failed: ${e.message}`); }
     finally { setDeletingSpecId(null); await reload(); }
@@ -1338,24 +1351,24 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
     <div>
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-lg font-medium">Training Specs</h2>
-        <button onClick={() => showForm ? cancelForm() : setShowForm(true)} className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700">
+        <button onClick={() => showForm ? cancelForm() : setShowForm(true)} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
           {showForm ? 'Cancel' : 'New Training Spec'}
         </button>
       </div>
 
       {showForm && (
-        <div className="mb-4 p-4 border rounded-lg bg-white shadow">
+        <div className="mb-4 p-4 border rounded-lg bg-card">
           {copyingFromId != null && (
-            <div className="text-sm text-gray-600 mb-3">
+            <div className="text-sm text-muted-foreground mb-3">
               Copying from <span className="font-mono">{specs.find(s => s.id === copyingFromId)?.name}</span> — edit fields before saving.
             </div>
           )}
           <div className="grid grid-cols-3 gap-3">
             <div><label className="block text-sm font-medium mb-1">Name</label><input className="w-full px-3 py-2 border rounded" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. customer_churn_v1" /></div>
             <div>
-              <label className="block text-sm font-medium mb-1">EOL (spine)</label>
+              <label className="block text-sm font-medium mb-1">Training spine</label>
               <select className="w-full px-3 py-2 border rounded" value={form.eol_id} onChange={e => setForm({ ...form, eol_id: e.target.value })}>
-                <option value="">Select EOL...</option>
+                <option value="">Select a training spine…</option>
                 {eols.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </div>
@@ -1399,12 +1412,12 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
           </div>
           <div className="mt-3 flex items-center gap-3">
             <button onClick={submitSpec} disabled={!form.name.trim() || !form.eol_id}
-              className="px-4 py-2 bg-green-600 text-white rounded text-sm disabled:opacity-40 disabled:cursor-not-allowed">
+              className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-40 disabled:cursor-not-allowed">
               {copyingFromId != null ? 'Save Copy' : 'Create'}
             </button>
             {(!form.name.trim() || !form.eol_id) && (
-              <span className="text-xs text-gray-500">
-                Required: {[!form.name.trim() && 'Name', !form.eol_id && 'EOL'].filter(Boolean).join(' and ')}
+              <span className="text-xs text-muted-foreground">
+                Required: {[!form.name.trim() && 'Name', !form.eol_id && 'Training spine'].filter(Boolean).join(' and ')}
               </span>
             )}
           </div>
@@ -1412,9 +1425,9 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       )}
 
       {registerError && (
-        <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700 flex justify-between items-center">
+        <div className="mb-3 p-3 bg-danger-soft border border-destructive/40 rounded text-sm text-destructive flex justify-between items-center">
           <span>Registration failed: {registerError}</span>
-          <button onClick={() => setRegisterError('')} className="text-red-400 hover:text-red-600 text-xs ml-4">Dismiss</button>
+          <button onClick={() => setRegisterError('')} className="text-destructive hover:text-destructive/80 text-xs ml-4">Dismiss</button>
         </div>
       )}
 
@@ -1426,12 +1439,12 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
           const specRuns = runs.filter(r => r.training_spec_id === spec.id);
 
           return (
-            <div key={spec.id} className="bg-white rounded-lg shadow">
+            <div key={spec.id} className="bg-card rounded-lg border">
               {/* Header */}
               <div className="p-4 flex justify-between items-start">
                 <div className="cursor-pointer flex-1" onClick={() => setExpandedId(isExpanded ? null : spec.id)}>
                   <h3 className="font-medium">
-                    <span className="text-gray-400 mr-1">{isExpanded ? '▾' : '▸'}</span>
+                    <span className="text-faint mr-1">{isExpanded ? '▾' : '▸'}</span>
                     {renamingId === spec.id ? (
                       <input
                         autoFocus
@@ -1453,16 +1466,16 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                           setRenameValue(spec.name);
                           setRenamingId(spec.id);
                         }}
-                        className={isLocked ? '' : 'cursor-text hover:bg-gray-100 px-1 rounded'}
+                        className={isLocked ? '' : 'cursor-text hover:bg-border px-1 rounded'}
                         title={isLocked ? undefined : 'Click to rename'}
                       >
                         {spec.name}
                       </span>
                     )}
-                    {isLocked && <span className="ml-2 text-xs bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded">locked</span>}
+                    {isLocked && <span className="ml-2 text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">locked</span>}
                   </h3>
-                  <div className="text-sm text-gray-500 ml-4">
-                    EOL: <span className="font-mono">{eol?.name || '—'}</span>
+                  <div className="text-sm text-muted-foreground ml-4">
+                    Spine: <span className="font-mono">{eol?.name || '—'}</span>
                     <span className="mx-2">|</span>{spec.task_type}
                     <span className="mx-2">|</span>{spec.split_strategy === 'none' ? 'CV' : spec.split_strategy.replace('_', '/')}
                     <span className="mx-2">|</span>{spec.entries.length} {spec.entries.length === 1 ? 'feature' : 'features'}
@@ -1471,10 +1484,10 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                 </div>
                 <div className="flex gap-2">
                   {!isLocked && spec.entries.length > 0 && (
-                    <button onClick={() => launchRun(spec.id)} className="px-2 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700">Run</button>
+                    <button onClick={() => launchRun(spec.id)} className="px-2 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover">Run</button>
                   )}
-                  <button onClick={() => startCopy(spec)} className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded hover:bg-gray-200">Copy</button>
-                  <button onClick={() => deleteSpec(spec)} disabled={deletingSpecId === spec.id} className="text-red-500 text-sm disabled:text-gray-400">{deletingSpecId === spec.id ? 'Deleting…' : 'Delete'}</button>
+                  <button onClick={() => startCopy(spec)} className="px-2 py-1 bg-muted text-muted-foreground text-xs rounded hover:bg-border">Copy</button>
+                  <button onClick={() => deleteSpec(spec)} disabled={deletingSpecId === spec.id} className="text-muted-foreground hover:text-destructive text-sm disabled:opacity-50">{deletingSpecId === spec.id ? 'Deleting…' : 'Delete'}</button>
                 </div>
               </div>
 
@@ -1483,11 +1496,11 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                 <div className="border-t px-4 pb-4 pt-3">
                   {/* Config summary */}
                   <div className="grid grid-cols-4 gap-2 text-sm mb-3">
-                    <div><span className="text-gray-500">Task:</span> {spec.task_type}</div>
-                    <div><span className="text-gray-500">Split:</span> {spec.split_strategy === 'none' ? 'None (CV)' : `${spec.split_strategy.replace('_', '/')} — ${spec.split_method}`}</div>
-                    {spec.split_config && <div><span className="text-gray-500">Eval:</span> {spec.split_config.eval_pct}% (seed {spec.split_config.seed})</div>}
+                    <div><span className="text-muted-foreground">Task:</span> {spec.task_type}</div>
+                    <div><span className="text-muted-foreground">Split:</span> {spec.split_strategy === 'none' ? 'None (CV)' : `${spec.split_strategy.replace('_', '/')} — ${spec.split_method}`}</div>
+                    {spec.split_config && <div><span className="text-muted-foreground">Eval:</span> {spec.split_config.eval_pct}% (seed {spec.split_config.seed})</div>}
                     {spec.parameters && Object.keys(spec.parameters).length > 0 && (
-                      <div><span className="text-gray-500">Params:</span> <span className="font-mono text-xs">{JSON.stringify(spec.parameters)}</span></div>
+                      <div><span className="text-muted-foreground">Params:</span> <span className="font-mono text-xs">{JSON.stringify(spec.parameters)}</span></div>
                     )}
                   </div>
 
@@ -1495,12 +1508,12 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   {eol && (
                     <div className="mb-3 border rounded">
                       <div
-                        className="px-3 py-2 cursor-pointer flex items-center bg-gray-50 hover:bg-gray-100 text-sm"
+                        className="px-3 py-2 cursor-pointer flex items-center bg-subtle hover:bg-border text-sm"
                         onClick={() => setEolExpandedFor(eolExpandedFor === spec.id ? null : spec.id)}
                       >
-                        <span className="text-gray-400 mr-1">{eolExpandedFor === spec.id ? '▾' : '▸'}</span>
-                        <span className="font-medium">EOL:</span>&nbsp;<span className="font-mono">{eol.name}</span>
-                        <span className="text-gray-500 ml-3">
+                        <span className="text-faint mr-1">{eolExpandedFor === spec.id ? '▾' : '▸'}</span>
+                        <span className="font-medium">Spine:</span>&nbsp;<span className="font-mono">{eol.name}</span>
+                        <span className="text-muted-foreground ml-3">
                           Label: <span className="font-mono">{eol.label_column}</span>
                           <span className="mx-2">|</span>Entity: <span className="font-mono">{parseEntityCols(eol.entity_columns)}</span>
                           {eol.timestamp_column && <><span className="mx-2">|</span>Timestamp: <span className="font-mono">{eol.timestamp_column}</span></>}
@@ -1508,8 +1521,8 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                       </div>
                       {eolExpandedFor === spec.id && (
                         <div className="px-3 py-3 border-t">
-                          <div className="text-xs font-medium text-gray-500 mb-1">SQL Definition</div>
-                          <pre className="p-2 bg-gray-50 rounded text-xs font-mono overflow-x-auto whitespace-pre-wrap">{eol.sql_definition}</pre>
+                          <div className="text-xs font-medium text-muted-foreground mb-1">SQL Definition</div>
+                          <pre className="p-2 bg-subtle rounded text-xs font-mono overflow-x-auto whitespace-pre-wrap">{eol.sql_definition}</pre>
                         </div>
                       )}
                     </div>
@@ -1524,36 +1537,36 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                   {/* Runs */}
                   {specRuns.length > 0 && (
                     <div>
-                      <div className="text-xs font-medium text-gray-500 mb-2">Runs</div>
+                      <div className="text-xs font-medium text-muted-foreground mb-2">Runs</div>
                       <table className="w-full text-left text-sm">
-                        <thead className="bg-gray-50">
+                        <thead className="bg-subtle">
                           <tr>
-                            <th className="px-3 py-2 font-medium text-gray-500">ID</th>
-                            <th className="px-3 py-2 font-medium text-gray-500">Status</th>
-                            <th className="px-3 py-2 font-medium text-gray-500">Model</th>
-                            <th className="px-3 py-2 font-medium text-gray-500">Metrics</th>
-                            <th className="px-3 py-2 font-medium text-gray-500">Links</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">ID</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Status</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Model</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Metrics</th>
+                            <th className="px-3 py-2 font-medium text-muted-foreground">Links</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y">
                           {specRuns.map(r => (
-                            <tr key={r.id} className="hover:bg-gray-50">
+                            <tr key={r.id} className="hover:bg-subtle">
                               <td className="px-3 py-2">{r.id}</td>
                               <td className="px-3 py-2">
                                 <StatusBadge status={r.status} />
                                 {r.status === 'RUNNING' && (
-                                  <button className="ml-2 px-2 py-0.5 bg-gray-200 text-gray-600 text-xs rounded" onClick={() => api.checkSpecRunStatus(r.id).then(reload)}>Check</button>
+                                  <button className="ml-2 px-2 py-0.5 bg-muted text-muted-foreground text-xs rounded" onClick={() => api.checkSpecRunStatus(r.id).then(reload)}>Check</button>
                                 )}
-                                {r.error_message && <div className="text-xs text-red-500 mt-1">{r.error_message}</div>}
+                                {r.error_message && <div className="text-xs text-destructive mt-1">{r.error_message}</div>}
                               </td>
                               <td className="px-3 py-2 font-mono text-xs">
                                 {r.model_name && r.model_version ? (
-                                  <a href={`${host}/explore/data/models/${r.model_name.replace(/\./g, '/')}/version/${r.model_version}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                                  <a href={`${host}/explore/data/models/${r.model_name.replace(/\./g, '/')}/version/${r.model_version}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">
                                     {r.model_name.split('.').pop()} v{r.model_version}
                                   </a>
                                 ) : r.status === 'SUCCESS' ? (
                                   <button
-                                    className="px-2 py-1 bg-purple-600 text-white text-xs rounded hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                                    className="px-2 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
                                     disabled={registeringId === r.id}
                                     onClick={() => registerModel(r.id)}
                                   >{registeringId === r.id ? 'Registering…' : 'Register'}</button>
@@ -1561,17 +1574,17 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                               </td>
                               <td className="px-3 py-2 font-mono text-xs">{formatMetrics(r.eval_metrics)}</td>
                               <td className="px-3 py-2 text-xs space-x-2">
-                                {r.databricks_run_url && <a href={r.databricks_run_url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Job</a>}
-                                {r.mlflow_experiment_id && <a href={r.mlflow_run_id ? `${host}/ml/experiments/${r.mlflow_experiment_id}/runs/${r.mlflow_run_id}` : `${host}/ml/experiments/${r.mlflow_experiment_id}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">MLflow</a>}
+                                {r.databricks_run_url && <a href={r.databricks_run_url} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">Job</a>}
+                                {r.mlflow_experiment_id && <a href={r.mlflow_run_id ? `${host}/ml/experiments/${r.mlflow_experiment_id}/runs/${r.mlflow_run_id}` : `${host}/ml/experiments/${r.mlflow_experiment_id}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">MLflow</a>}
                                 {/* Per-run persisted data: one table for CV, train + eval (+ test) for split runs */}
                                 {([
                                   [r.training_table, r.eval_table || r.test_table ? 'Train' : 'Training set'],
                                   [r.eval_table, 'Eval'],
                                   [r.test_table, 'Test'],
                                 ] as [string | null, string][]).filter(([t]) => t).map(([t, label]) => (
-                                  <a key={label} href={`${host}/explore/data/${t!.split('.').join('/')}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline" title={t!}>{label}</a>
+                                  <a key={label} href={`${host}/explore/data/${t!.split('.').join('/')}`} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground" title={t!}>{label}</a>
                                 ))}
-                                <button onClick={() => deleteRun(r.id)} disabled={deletingRunId === r.id} className="text-red-500 hover:underline disabled:text-gray-400">{deletingRunId === r.id ? 'Deleting…' : 'Delete'}</button>
+                                <button onClick={() => deleteRun(r.id)} disabled={deletingRunId === r.id} className="text-destructive hover:underline disabled:opacity-50">{deletingRunId === r.id ? 'Deleting…' : 'Delete'}</button>
                               </td>
                             </tr>
                           ))}
@@ -1584,7 +1597,7 @@ function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
             </div>
           );
         })}
-        {specs.length === 0 && <div className="text-center py-8 text-gray-400">No training specs yet</div>}
+        {specs.length === 0 && <div className="text-center py-8 text-faint">No training specs yet</div>}
       </div>
     </div>
   );
@@ -1650,19 +1663,19 @@ function TestEndpoint({ dep, entityColumns }: { dep: Deployment; entityColumns: 
   return (
     <div className="mt-4 border-t pt-3">
       <div className="text-sm font-medium mb-1">Test Endpoint</div>
-      <p className="text-xs text-gray-500 mb-2">
+      <p className="text-xs text-muted-foreground mb-2">
         Enter the request-time inputs the calling system provides. Looked-up features are
         resolved automatically from the online store.
       </p>
       {samples.length > 0 && (
         <div className="mb-2">
-          <label className="block text-xs text-gray-500 mb-1">Sample records (click to fill)</label>
+          <label className="block text-xs text-muted-foreground mb-1">Sample records (click to fill)</label>
           <div className="flex gap-2 flex-wrap">
             {samples.map((s, i) => (
               <button
                 key={i}
                 onClick={() => selectSample(s)}
-                className="px-2 py-1 bg-gray-100 text-xs font-mono rounded hover:bg-gray-200 border"
+                className="px-2 py-1 bg-muted text-xs font-mono rounded hover:bg-border border"
               >{entityColumns.map(c => `${c}=${s[c]}`).join(', ')}</button>
             ))}
           </div>
@@ -1671,9 +1684,9 @@ function TestEndpoint({ dep, entityColumns }: { dep: Deployment; entityColumns: 
       <div className="flex gap-3 items-end flex-wrap mb-2">
         {inputCols.map(col => (
           <div key={col}>
-            <label className="block text-xs text-gray-500 mb-1">
-              {col}{schema?.types?.[col] ? <span className="text-gray-400"> ({schema.types[col]})</span> : null}
-              {!mustFill.includes(col) ? <span className="text-gray-400"> · optional</span> : null}
+            <label className="block text-xs text-muted-foreground mb-1">
+              {col}{schema?.types?.[col] ? <span className="text-faint"> ({schema.types[col]})</span> : null}
+              {!mustFill.includes(col) ? <span className="text-faint"> · optional</span> : null}
             </label>
             <input
               className="px-3 py-1.5 border rounded font-mono text-sm w-40"
@@ -1686,16 +1699,16 @@ function TestEndpoint({ dep, entityColumns }: { dep: Deployment; entityColumns: 
         <button
           onClick={send}
           disabled={loading || inputCols.length === 0 || mustFill.some(c => !inputs[c])}
-          className="px-4 py-1.5 bg-purple-600 text-white text-sm rounded hover:bg-purple-700 disabled:bg-gray-300"
+          className="px-4 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover disabled:opacity-50"
         >{loading ? 'Sending...' : 'Send'}</button>
       </div>
-      <p className="text-xs text-gray-400 mb-2">
+      <p className="text-xs text-faint mb-2">
         All fields above are supplied by the calling system. FeatureLookup and aggregation
         features are resolved automatically from the online store and are not request inputs.
       </p>
       {(result || error) && (
-        <pre className="px-3 py-2 border rounded font-mono text-xs overflow-auto bg-gray-50 whitespace-pre-wrap max-h-32">
-          {error ? <span className="text-red-500">{error}</span> : JSON.stringify(result, null, 2)}
+        <pre className="px-3 py-2 border rounded font-mono text-xs overflow-auto bg-subtle whitespace-pre-wrap max-h-32">
+          {error ? <span className="text-destructive">{error}</span> : JSON.stringify(result, null, 2)}
         </pre>
       )}
     </div>
@@ -1800,7 +1813,7 @@ function DeploymentFeatures({ dep }: { dep: Deployment }) {
 
   if (features.length === 0) {
     if (dep.deploy_stage == null && dep.endpoint_status !== 'NOT_CREATED') {
-      return <div className="mt-3 text-xs text-amber-700">Online features not tracked yet — click <b>Deploy</b> to sync (nothing is re-materialized).</div>;
+      return <div className="mt-3 text-xs text-warn">Online features not tracked yet — click <b>Deploy</b> to sync (nothing is re-materialized).</div>;
     }
     return null;
   }
@@ -1828,42 +1841,42 @@ function DeploymentFeatures({ dep }: { dep: Deployment }) {
   return (
     <div className="mt-3 border-t pt-3">
       <div className="flex items-center gap-3 text-sm">
-        <button onClick={() => setOpen(!open)} className="text-gray-700 hover:text-gray-900">
+        <button onClick={() => setOpen(!open)} className="text-foreground hover:text-foreground">
           {open ? '▾' : '▸'} Online features: <span className="font-medium">{features.length}</span>
-          <span className="text-gray-500"> in {tables.size} online table{tables.size === 1 ? '' : 's'}</span>
-          {freshest && <span className="text-gray-500"> · last materialized {timeAgo(freshest)}</span>}
+          <span className="text-muted-foreground"> in {tables.size} online table{tables.size === 1 ? '' : 's'}</span>
+          {freshest && <span className="text-muted-foreground"> · last materialized {timeAgo(freshest)}</span>}
         </button>
-        <button onClick={refresh} disabled={refreshing} className="text-xs text-blue-600 hover:underline disabled:opacity-50">
+        <button onClick={refresh} disabled={refreshing} className="text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground disabled:opacity-50">
           {refreshing ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
-      <div className="mt-1 ml-4 text-xs text-gray-600 space-y-0.5">
+      <div className="mt-1 ml-4 text-xs text-muted-foreground space-y-0.5">
         {summary.map(g => (
           <div key={g.label}>
-            <span className="font-medium text-gray-700">{g.label}:</span> {g.text}
-            {g.next && <span className="text-gray-500"> · next run {timeUntil(g.next)}</span>}
+            <span className="font-medium text-foreground">{g.label}:</span> {g.text}
+            {g.next && <span className="text-muted-foreground"> · next run {timeUntil(g.next)}</span>}
           </div>
         ))}
-        {paused > 0 && <div className="text-amber-700">{paused} feature pipeline(s) paused</div>}
-        {missing > 0 && <div className="text-red-600">{missing} feature(s) no longer materialized online — click Deploy to restore</div>}
+        {paused > 0 && <div className="text-warn">{paused} feature pipeline(s) paused</div>}
+        {missing > 0 && <div className="text-destructive">{missing} feature(s) no longer materialized online — click Deploy to restore</div>}
       </div>
       {open && (
         <table className="w-full text-left text-xs mt-2">
-          <thead className="text-gray-500">
+          <thead className="text-muted-foreground">
             <tr><th className="py-1 font-medium">Feature</th><th className="py-1 font-medium">Type</th><th className="py-1 font-medium">Online table</th><th className="py-1 font-medium">Refresh schedule</th><th className="py-1 font-medium">Last materialized</th></tr>
           </thead>
           <tbody className="divide-y">
             {features.map(f => (
               <tr key={f.feature_full_name}>
                 <td className="py-1 font-mono" title={f.feature_full_name}>{f.feature_full_name.split('.').pop()}</td>
-                <td className="py-1 text-gray-600">{FEATURE_TYPE_LABEL[f.feature_type] || f.feature_type}</td>
-                <td className="py-1 font-mono text-gray-600" title={f.online_table || ''}>
-                  {f.online_table ? f.online_table.split('.').pop() : <span className="text-gray-400">computed at serving</span>}
+                <td className="py-1 text-muted-foreground">{FEATURE_TYPE_LABEL[f.feature_type] || f.feature_type}</td>
+                <td className="py-1 font-mono text-muted-foreground" title={f.online_table || ''}>
+                  {f.online_table ? f.online_table.split('.').pop() : <span className="text-faint">computed at serving</span>}
                 </td>
-                <td className="py-1 text-gray-600" title={f.schedule?.kind === 'cron' ? `${f.schedule.cron_expression} (${f.schedule.timezone_id}, ${f.schedule.mode || 'MANUAL'})` : ''}>
-                  {describeSchedule(f.schedule)}{f.pipeline_state === 'PAUSED' && <span className="text-amber-700"> · paused</span>}
+                <td className="py-1 text-muted-foreground" title={f.schedule?.kind === 'cron' ? `${f.schedule.cron_expression} (${f.schedule.timezone_id}, ${f.schedule.mode || 'MANUAL'})` : ''}>
+                  {describeSchedule(f.schedule)}{f.pipeline_state === 'PAUSED' && <span className="text-warn"> · paused</span>}
                 </td>
-                <td className="py-1 text-gray-600" title={f.last_materialization_time || ''}>
+                <td className="py-1 text-muted-foreground" title={f.last_materialization_time || ''}>
                   {f.online_table ? timeAgo(f.last_materialization_time) : '—'}
                 </td>
               </tr>
@@ -1872,7 +1885,7 @@ function DeploymentFeatures({ dep }: { dep: Deployment }) {
         </table>
       )}
       {open && (
-        <div className="mt-2 text-xs text-gray-500">
+        <div className="mt-2 text-xs text-muted-foreground">
           <b>Auto</b> = Databricks derives each aggregation's schedule from its time window (e.g. a 1-day slide → daily).
           Lookups re-sync whenever their source table changes; on-demand features are computed on every request.
         </div>
@@ -1889,15 +1902,15 @@ function DeployProgress({ dep }: { dep: Deployment }) {
   else if (dep.endpoint_status === 'CREATING') msg = 'Endpoint provisioning — first deploy can take 20–25 min (feature-serving sidecar)…';
   return (
     <>
-      {msg && <div className="mt-2 text-xs text-blue-700 flex items-center gap-2"><span className="animate-pulse">●</span>{msg}</div>}
+      {msg && <div className="mt-2 text-xs text-info flex items-center gap-2"><span className="animate-pulse">●</span>{msg}</div>}
       {dep.deploy_stage === 'FAILED' && (
-        <div className="mt-2 text-xs text-red-600 whitespace-pre-wrap">Deploy failed: {dep.deploy_error}</div>
+        <div className="mt-2 text-xs text-destructive whitespace-pre-wrap">Deploy failed: {dep.deploy_error}</div>
       )}
       {dep.deploy_stage !== 'FAILED' && dep.deploy_error && (
-        <div className="mt-2 text-xs text-amber-700 whitespace-pre-wrap">{dep.deploy_error}</div>
+        <div className="mt-2 text-xs text-warn whitespace-pre-wrap">{dep.deploy_error}</div>
       )}
       {pending > 0 && (
-        <div className="mt-1 text-xs text-gray-500">{pending} feature(s) only the previous model used will be removed once the endpoint is READY.</div>
+        <div className="mt-1 text-xs text-muted-foreground">{pending} feature(s) only the previous model used will be removed once the endpoint is READY.</div>
       )}
     </>
   );
@@ -1971,13 +1984,13 @@ function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
     <div>
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-lg font-medium">Deployments</h2>
-        <button onClick={() => setShowForm(!showForm)} className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700">
+        <button onClick={() => setShowForm(!showForm)} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
           {showForm ? 'Cancel' : 'New Deployment'}
         </button>
       </div>
 
       {showForm && (
-        <div className="mb-4 p-4 border rounded-lg bg-white shadow">
+        <div className="mb-4 p-4 border rounded-lg bg-card">
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-sm font-medium mb-1">Name</label>
@@ -1995,7 +2008,7 @@ function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
                   <option key={r.id} value={r.id}>{r.model_name?.split('.').pop()} v{r.model_version} (run #{r.id})</option>
                 ))}
               </select>
-              {registeredRuns.length === 0 && <div className="text-xs text-gray-400 mt-1">No registered models — register a model from the Training tab first</div>}
+              {registeredRuns.length === 0 && <div className="text-xs text-faint mt-1">No registered models — register a model from the Training tab first</div>}
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Endpoint Name</label>
@@ -2003,8 +2016,8 @@ function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
             </div>
           </div>
           <div className="mt-3 flex gap-2">
-            <button onClick={submitDeployment} className="px-4 py-2 bg-green-600 text-white rounded text-sm" disabled={!form.name || !form.run_id || !form.endpoint_name}>Create</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-gray-200 rounded text-sm">Cancel</button>
+            <button onClick={submitDeployment} className="px-4 py-2 bg-primary text-white rounded text-sm" disabled={!form.name || !form.run_id || !form.endpoint_name}>Create</button>
+            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-muted rounded text-sm">Cancel</button>
           </div>
         </div>
       )}
@@ -2019,25 +2032,25 @@ function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
           const canUpdate = !inProgress && (dep.endpoint_status === 'READY' || dep.endpoint_status === 'CREATING') && registeredRuns.length > 1;
 
           return (
-            <div key={dep.id} className="p-4 bg-white rounded-lg shadow">
+            <div key={dep.id} className="p-4 bg-card rounded-lg border">
               <div className="flex justify-between items-start">
                 <div>
                   <h3 className="font-medium">
                     {dep.name} <StatusBadge status={inProgress ? 'RUNNING' : dep.endpoint_status} />
                   </h3>
-                  <div className="text-sm text-gray-500 mt-1">
+                  <div className="text-sm text-muted-foreground mt-1">
                     Model: {run?.model_name ? (
                       <a href={`${host}/explore/data/models/${run.model_name.replace(/\./g, '/')}${run.model_version ? `/version/${run.model_version}` : ''}`}
-                        target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline font-mono"
+                        target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground font-mono"
                       >{run.model_name.split('.').pop()} v{run.model_version}</a>
                     ) : 'unknown'}
                     {spec && <> | Spec: <span className="font-mono">{spec.name}</span></>}
                   </div>
-                  <div className="text-sm text-gray-500">Endpoint: <span className="font-mono">{dep.endpoint_name}</span></div>
+                  <div className="text-sm text-muted-foreground">Endpoint: <span className="font-mono">{dep.endpoint_name}</span></div>
                 </div>
                 <div className="flex gap-2 items-start">
                   {canDeploy && (
-                    <button onClick={() => deploy(dep)} className="px-3 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700"
+                    <button onClick={() => deploy(dep)} className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover"
                       title="Put the model's features online (only what's missing), then create or update the endpoint">
                       {untracked ? 'Deploy (sync)' : dep.deploy_stage === 'FAILED' ? 'Retry deploy' : 'Deploy'}
                     </button>
@@ -2054,9 +2067,9 @@ function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
                     </select>
                   )}
                   {dep.endpoint_status !== 'NOT_CREATED' && host && (
-                    <a href={`${host}/ml/endpoints/${dep.endpoint_name}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 text-xs hover:underline py-1">Endpoint UI</a>
+                    <a href={`${host}/ml/endpoints/${dep.endpoint_name}`} target="_blank" rel="noopener noreferrer" className="text-foreground text-xs underline decoration-border underline-offset-2 hover:decoration-foreground py-1">Endpoint UI</a>
                   )}
-                  <button onClick={() => remove(dep)} disabled={inProgress} className="text-red-500 text-sm disabled:opacity-40">Delete</button>
+                  <button onClick={() => remove(dep)} disabled={inProgress} className="text-muted-foreground hover:text-destructive text-sm disabled:opacity-40">Delete</button>
                 </div>
               </div>
 
@@ -2068,7 +2081,7 @@ function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
           );
         })}
         {deployments.length === 0 && (
-          <div className="text-center py-8 text-gray-400">No deployments yet — create one, then <b>Deploy</b> puts its model's features online and creates the endpoint.</div>
+          <div className="text-center py-8 text-faint">No deployments yet — create one, then <b>Deploy</b> puts its model's features online and creates the endpoint.</div>
         )}
       </div>
     </div>
@@ -2123,7 +2136,7 @@ function ModelAliasPicker({ modelName, value, onChange }: { modelName: string; v
         {(info?.aliases || []).map(a => <option key={a.alias} value={a.alias}>@{a.alias} → v{a.version}</option>)}
       </select>
       {!setting.open ? (
-        <button className="text-xs text-blue-600 hover:underline mt-1" onClick={() => setSetting({ ...setting, open: true, version: String(info?.versions?.[0] || '') })}>
+        <button className="text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground mt-1" onClick={() => setSetting({ ...setting, open: true, version: String(info?.versions?.[0] || '') })}>
           {info && info.aliases.length === 0 ? 'No aliases yet — set one' : 'Set / move an alias'}
         </button>
       ) : (
@@ -2133,7 +2146,7 @@ function ModelAliasPicker({ modelName, value, onChange }: { modelName: string; v
           <select className="px-1 py-0.5 border rounded" value={setting.version} onChange={e => setSetting({ ...setting, version: e.target.value })}>
             {(info?.versions || []).map(v => <option key={v} value={v}>v{v}</option>)}
           </select>
-          <button className="px-2 py-0.5 bg-blue-600 text-white rounded" onClick={save} disabled={!setting.alias || !setting.version}>Set</button>
+          <button className="px-2 py-0.5 bg-primary text-white rounded" onClick={save} disabled={!setting.alias || !setting.version}>Set</button>
           <button className="px-2 py-0.5 border rounded" onClick={() => setSetting({ ...setting, open: false })}>Cancel</button>
         </div>
       )}
@@ -2144,14 +2157,14 @@ function ModelAliasPicker({ modelName, value, onChange }: { modelName: string; v
 function BatchPreview({ id }: { id: number }) {
   const [rows, setRows] = useState<Record<string, any>[] | null>(null);
   useEffect(() => { api.previewBatch(id).then(setRows).catch(() => setRows([])); }, [id]);
-  if (rows === null) return <div className="text-xs text-gray-400 mt-2">Loading preview…</div>;
-  if (rows.length === 0) return <div className="text-xs text-gray-400 mt-2">No predictions yet — run it once.</div>;
+  if (rows === null) return <div className="text-xs text-faint mt-2">Loading preview…</div>;
+  if (rows.length === 0) return <div className="text-xs text-faint mt-2">No predictions yet — run it once.</div>;
   const cols = Object.keys(rows[0]);
   return (
     <div className="mt-2 overflow-x-auto border rounded">
       <table className="text-xs">
-        <thead className="bg-gray-50"><tr>{cols.map(c => (
-          <th key={c} className={`px-2 py-1 text-left font-medium whitespace-nowrap ${c === 'prediction' ? 'text-blue-700' : 'text-gray-500'}`}>{c}</th>
+        <thead className="bg-subtle"><tr>{cols.map(c => (
+          <th key={c} className={`px-2 py-1 text-left font-medium whitespace-nowrap ${c === 'prediction' ? 'text-foreground font-semibold' : 'text-muted-foreground'}`}>{c}</th>
         ))}</tr></thead>
         <tbody className="divide-y">{rows.map((r, i) => (
           <tr key={i}>{cols.map(c => (
@@ -2227,15 +2240,15 @@ function BatchSourceBuilder({ project, reqs, onSql }: {
       {tbl && cols.length > 0 && (
         <>
           <table className="w-full text-xs border rounded">
-            <thead className="bg-gray-50"><tr>
+            <thead className="bg-subtle"><tr>
               <th className="px-2 py-1 text-left font-medium">Model needs</th><th className="px-2 py-1 text-left font-medium">Kind</th>
               <th className="px-2 py-1 text-left font-medium">← Source column</th></tr></thead>
             <tbody className="divide-y">{needed.map((n) => (
               <tr key={n}>
                 <td className="px-2 py-1 font-mono">{n}</td>
-                <td className="px-2 py-1 text-gray-500">{reqs.entity_columns.includes(n) ? 'entity key' : 'request field'}</td>
+                <td className="px-2 py-1 text-muted-foreground">{reqs.entity_columns.includes(n) ? 'entity key' : 'request field'}</td>
                 <td className="px-2 py-1">
-                  <select className={`px-1 py-0.5 border rounded font-mono ${mapping[n] ? '' : 'border-red-400 bg-red-50'}`} value={mapping[n] || ''}
+                  <select className={`px-1 py-0.5 border rounded font-mono ${mapping[n] ? '' : 'border-destructive/40 bg-danger-soft'}`} value={mapping[n] || ''}
                     onChange={(e) => setMapping({ ...mapping, [n]: e.target.value })}>
                     <option value="">— missing —</option>
                     {cols.filter((c) => c.name !== reqs.ts_col).map((c) => <option key={c.name} value={c.name}>{c.name} ({c.type})</option>)}
@@ -2246,7 +2259,7 @@ function BatchSourceBuilder({ project, reqs, onSql }: {
           </table>
           {extraCandidates.length > 0 && (
             <div className="text-xs">
-              <span className="font-medium">Pass through to the output</span> <span className="text-gray-400">(not used by the model)</span>:
+              <span className="font-medium">Pass through to the output</span> <span className="text-faint">(not used by the model)</span>:
               <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">{extraCandidates.map((c) => (
                 <label key={c.name} className="flex items-center gap-1 cursor-pointer">
                   <input type="checkbox" checked={extras.includes(c.name)}
@@ -2257,7 +2270,7 @@ function BatchSourceBuilder({ project, reqs, onSql }: {
             </div>
           )}
           {cols.some((c) => c.name === reqs.ts_col) && (
-            <div className="text-xs text-gray-500">The source's <span className="font-mono">{reqs.ts_col}</span> is left out — the job sets it to the run time.</div>
+            <div className="text-xs text-muted-foreground">The source's <span className="font-mono">{reqs.ts_col}</span> is left out — the job sets it to the run time.</div>
           )}
           <div>
             <label className="block text-xs font-medium mb-1">Filter (optional WHERE clause)</label>
@@ -2265,8 +2278,8 @@ function BatchSourceBuilder({ project, reqs, onSql }: {
               placeholder={`e.g. ${reqs.ts_col} >= current_date() - INTERVAL 1 DAY`} />
           </div>
           {missing.length > 0
-            ? <div className="text-xs text-red-600">Map every column the model needs ({missing.join(', ')} missing).</div>
-            : <pre className="p-2 bg-gray-50 rounded text-xs font-mono whitespace-pre-wrap">{sql}</pre>}
+            ? <div className="text-xs text-destructive">Map every column the model needs ({missing.join(', ')} missing).</div>
+            : <pre className="p-2 bg-subtle rounded text-xs font-mono whitespace-pre-wrap">{sql}</pre>}
         </>
       )}
     </div>
@@ -2339,7 +2352,7 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
 
   return (
     <div>
-      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm text-gray-700 mb-4">
+      <div className="bg-info-soft border border-info/30 rounded p-3 text-sm text-foreground mb-4">
         A batch deployment scores every row of an <b>input table</b> — the fields a requesting system would send
         (entity keys + request-time fields) — with <span className="font-mono">model@alias</span>. Each run sets the
         model's timestamp column to the <b>run time</b>, computes features point-in-time, and appends input + features +
@@ -2348,13 +2361,13 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
 
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-lg font-medium">Batch Deployments</h2>
-        <button onClick={() => (showForm ? setShowForm(false) : openForm())} className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded hover:bg-blue-700">
+        <button onClick={() => (showForm ? setShowForm(false) : openForm())} className="px-3 py-1.5 bg-primary text-white text-sm rounded hover:bg-primary-hover">
           {showForm ? 'Cancel' : 'New Batch Deployment'}
         </button>
       </div>
 
       {showForm && (
-        <div className="mb-4 p-4 border rounded-lg bg-white shadow space-y-3">
+        <div className="mb-4 p-4 border rounded-lg bg-card space-y-3">
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-sm font-medium mb-1">Name</label>
@@ -2367,7 +2380,7 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
                 <option value="">Select model...</option>
                 {models.map(m => <option key={m} value={m}>{m.split('.').pop()}</option>)}
               </select>
-              {models.length === 0 && <div className="text-xs text-gray-400 mt-1">Register a model from the Training tab first</div>}
+              {models.length === 0 && <div className="text-xs text-faint mt-1">Register a model from the Training tab first</div>}
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Alias (followed each run)</label>
@@ -2375,16 +2388,16 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
             </div>
           </div>
 
-          {reqsError && <div className="text-sm text-red-600 bg-red-50 p-2 rounded">{reqsError}</div>}
+          {reqsError && <div className="text-sm text-destructive bg-danger-soft p-2 rounded">{reqsError}</div>}
           {reqs && (
-            <div className="text-sm bg-gray-50 border rounded p-3 space-y-1">
-              <div className="font-medium">What the input must provide <span className="font-normal text-xs text-gray-500">
-                (from EOL “{reqs.eol_name}”, spec “{reqs.spec_name}”{reqs.model_version ? `, v${reqs.model_version}` : ''})</span></div>
-              <div><span className="text-gray-500">Entity keys</span> (features are looked up / aggregated by these):{' '}
+            <div className="text-sm bg-subtle border rounded p-3 space-y-1">
+              <div className="font-medium">What the input must provide <span className="font-normal text-xs text-muted-foreground">
+                (from training spine “{reqs.eol_name}”, spec “{reqs.spec_name}”{reqs.model_version ? `, v${reqs.model_version}` : ''})</span></div>
+              <div><span className="text-muted-foreground">Entity keys</span> (features are looked up / aggregated by these):{' '}
                 <span className="font-mono">{reqs.entity_columns.join(', ') || '—'}</span></div>
-              <div><span className="text-gray-500">Request fields</span> (values the requesting system sends):{' '}
+              <div><span className="text-muted-foreground">Request fields</span> (values the requesting system sends):{' '}
                 <span className="font-mono">{reqs.request_fields.join(', ') || 'none'}</span></div>
-              <div className="text-xs text-gray-500">One row per thing to score. Don't include <span className="font-mono">{reqs.ts_col}</span> or
+              <div className="text-xs text-muted-foreground">One row per thing to score. Don't include <span className="font-mono">{reqs.ts_col}</span> or
                 {' '}<span className="font-mono">{reqs.label}</span>: features are computed as of the run time. Any other columns pass through to the output.</div>
             </div>
           )}
@@ -2399,7 +2412,7 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
             </label>
             {form.input_mode === 'source' ? (
               reqs ? <BatchSourceBuilder project={project} reqs={reqs} onSql={(sql, table) => setForm(f => ({ ...f, input_sql: sql, input_table: table }))} />
-                : <div className="text-xs text-gray-400">{form.model_name ? 'Loading model requirements…' : 'Pick a model first'}</div>
+                : <div className="text-xs text-faint">{form.model_name ? 'Loading model requirements…' : 'Pick a model first'}</div>
             ) : (
               <textarea className="w-full px-3 py-2 border rounded font-mono text-sm" rows={4} value={form.input_sql}
                 placeholder={reqs ? `SELECT ${[...reqs.entity_columns, ...reqs.request_fields].join(', ')} FROM ...` : 'SELECT ... FROM ...'}
@@ -2436,15 +2449,15 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
                 onChange={e => setForm({ ...form, timezone_id: e.target.value })} />
             </div>
           </div>
-          <div className="text-xs text-gray-500">
+          <div className="text-xs text-muted-foreground">
             {cronPreview ? <>Runs {describeCron(cronPreview, form.timezone_id || 'UTC')}.</> : 'Runs only when you click Run now (or from the Jobs UI).'}
           </div>
 
           <div className="flex gap-2">
             <button onClick={submit} disabled={saving || !!batchMissing}
-              className="px-4 py-2 bg-green-600 text-white rounded text-sm disabled:opacity-50">{saving ? 'Creating job…' : 'Create'}</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-gray-200 rounded text-sm">Cancel</button>
-            {batchMissing && <span className="text-xs text-gray-500 self-center">Needs {batchMissing}</span>}
+              className="px-4 py-2 bg-primary text-white rounded text-sm disabled:opacity-50">{saving ? 'Creating job…' : 'Create'}</button>
+            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-muted rounded text-sm">Cancel</button>
+            {batchMissing && <span className="text-xs text-muted-foreground self-center">Needs {batchMissing}</span>}
           </div>
         </div>
       )}
@@ -2455,58 +2468,58 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
           const lastOk = b.runs.find(r => r.state === 'SUCCESS');
           const next = b.cron_expression && !b.paused ? nextCronRun(b.cron_expression, b.timezone_id) : null;
           return (
-            <div key={b.id} className="p-4 bg-white rounded-lg shadow">
+            <div key={b.id} className="p-4 bg-card rounded-lg border">
               <div className="flex justify-between items-start">
                 <div className="text-sm">
                   <h3 className="font-medium text-base">
                     {b.name} <StatusBadge status={b.job_error ? 'FAILED' : b.paused ? 'PAUSED' : b.cron_expression ? 'ACTIVE' : 'NOT_STARTED'} />
                   </h3>
-                  <div className="text-gray-500 mt-1">
+                  <div className="text-muted-foreground mt-1">
                     Model: <span className="font-mono">{b.model_name.split('.').pop()}@{b.model_alias}</span>
                     {lastOk?.model_version && <span> (last run used v{lastOk.model_version})</span>}
                   </div>
-                  <div className="text-gray-500">Input: <span className="font-mono">{b.input_table || (b.input_sql?.match(/\bFROM\s+([\w`.]+)/i)?.[1]?.replace(/`/g, '') ?? 'SQL query')}</span>
-                    <span className="text-gray-400"> · {b.ts_col} = run time</span></div>
-                  <div className="text-gray-500">Output: <span className="font-mono">{b.output_table}</span></div>
-                  <div className="text-gray-500">
+                  <div className="text-muted-foreground">Input: <span className="font-mono">{b.input_table || (b.input_sql?.match(/\bFROM\s+([\w`.]+)/i)?.[1]?.replace(/`/g, '') ?? 'SQL query')}</span>
+                    <span className="text-faint"> · {b.ts_col} = run time</span></div>
+                  <div className="text-muted-foreground">Output: <span className="font-mono">{b.output_table}</span></div>
+                  <div className="text-muted-foreground">
                     Schedule: {b.cron_expression ? describeCron(b.cron_expression, b.timezone_id) : 'manual only'}
-                    {b.paused && <span className="text-amber-700"> · paused</span>}
+                    {b.paused && <span className="text-warn"> · paused</span>}
                     {next && <span> · next run {timeUntil(next)}</span>}
                   </div>
-                  {b.job_error && <div className="text-red-600 text-xs mt-1">Job: {b.job_error}</div>}
+                  {b.job_error && <div className="text-destructive text-xs mt-1">Job: {b.job_error}</div>}
                 </div>
                 <div className="flex gap-2 items-start">
-                  <button onClick={() => act(() => api.runBatchNow(b.id), 'Run')} className="px-3 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700">Run now</button>
+                  <button onClick={() => act(() => api.runBatchNow(b.id), 'Run')} className="px-3 py-1 bg-primary text-white text-xs rounded hover:bg-primary-hover">Run now</button>
                   {b.cron_expression && (
                     <button onClick={() => act(() => (b.paused ? api.resumeBatch(b.id) : api.pauseBatch(b.id)), b.paused ? 'Resume' : 'Pause')}
                       className="px-3 py-1 border rounded text-xs">{b.paused ? 'Resume' : 'Pause'}</button>
                   )}
-                  {host && b.job_id && <a href={`${host}/#job/${b.job_id}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 text-xs hover:underline py-1">Job</a>}
+                  {host && b.job_id && <a href={`${host}/#job/${b.job_id}`} target="_blank" rel="noopener noreferrer" className="text-foreground text-xs underline decoration-border underline-offset-2 hover:decoration-foreground py-1">Job</a>}
                   <button onClick={() => { if (confirm(`Delete batch deployment ${b.name}? Deletes its job; ${b.output_table} is kept.`)) act(() => api.deleteBatchDeployment(b.id), 'Delete'); }}
-                    className="text-red-500 text-sm">Delete</button>
+                    className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
                 </div>
               </div>
 
               <div className="mt-3 border-t pt-2">
-                <div className="text-xs font-medium text-gray-600 mb-1">Recent runs</div>
-                {b.runs.length === 0 ? <div className="text-xs text-gray-400">No runs yet</div> : (
+                <div className="text-xs font-medium text-muted-foreground mb-1">Recent runs</div>
+                {b.runs.length === 0 ? <div className="text-xs text-faint">No runs yet</div> : (
                   <table className="text-xs w-full">
                     <tbody className="divide-y">
                       {b.runs.map(r => (
                         <tr key={r.run_id}>
-                          <td className="py-1 pr-3 text-gray-600">{r.start_time ? new Date(r.start_time).toLocaleString() : '—'}</td>
+                          <td className="py-1 pr-3 text-muted-foreground">{r.start_time ? new Date(r.start_time).toLocaleString() : '—'}</td>
                           <td className="py-1 pr-3"><StatusBadge status={r.state} /></td>
-                          <td className="py-1 pr-3 text-gray-600">{r.trigger === 'PERIODIC' ? 'scheduled' : r.trigger === 'ONE_TIME' ? 'manual' : r.trigger || ''}</td>
-                          <td className="py-1 pr-3 text-gray-600">{r.rows != null ? `${r.rows} rows` : ''}{r.model_version ? ` · v${r.model_version}` : ''}</td>
-                          <td className="py-1 pr-3 text-red-600 truncate max-w-md" title={r.error}>{r.error ? r.error.split('\n')[0].slice(0, 120) : ''}</td>
-                          <td className="py-1"><a href={r.url} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">view</a></td>
+                          <td className="py-1 pr-3 text-muted-foreground">{r.trigger === 'PERIODIC' ? 'scheduled' : r.trigger === 'ONE_TIME' ? 'manual' : r.trigger || ''}</td>
+                          <td className="py-1 pr-3 text-muted-foreground">{r.rows != null ? `${r.rows} rows` : ''}{r.model_version ? ` · v${r.model_version}` : ''}</td>
+                          <td className="py-1 pr-3 text-destructive truncate max-w-md" title={r.error}>{r.error ? r.error.split('\n')[0].slice(0, 120) : ''}</td>
+                          <td className="py-1"><a href={r.url} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground">view</a></td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 )}
                 {last && (
-                  <button className="text-xs text-blue-600 hover:underline mt-2" onClick={() => setPreviewId(previewId === b.id ? null : b.id)}>
+                  <button className="text-xs text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground mt-2" onClick={() => setPreviewId(previewId === b.id ? null : b.id)}>
                     {previewId === b.id ? 'Hide predictions' : 'Show latest predictions'}
                   </button>
                 )}
@@ -2515,7 +2528,7 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
             </div>
           );
         })}
-        {items.length === 0 && !showForm && <div className="text-center py-8 text-gray-400">No batch deployments yet</div>}
+        {items.length === 0 && !showForm && <div className="text-center py-8 text-faint">No batch deployments yet</div>}
       </div>
     </div>
   );
@@ -2528,9 +2541,16 @@ function App() {
   const [page, navigate] = useHashRoute();
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      <header className="bg-white border-b px-6 py-3 flex items-center gap-3">
-        <h1 className="text-lg font-bold cursor-pointer" onClick={() => navigate({ view: 'projects' })}>MLOps Manager</h1>
+    <div className="min-h-screen bg-background">
+      <header className="bg-background border-b px-6 py-3 flex items-center gap-3">
+        <button className="flex items-center gap-2.5 text-[15px] font-semibold" onClick={() => navigate({ view: 'projects' })}>
+          <svg className="size-5" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="4" cy="12" r="3" fill="currentColor" /><circle cx="12" cy="12" r="3" fill="currentColor" />
+            <circle cx="20" cy="12" r="3" className="fill-primary" />
+            <path d="M7 12h2M15 12h2" stroke="currentColor" strokeWidth="2" />
+          </svg>
+          MLOps Manager
+        </button>
       </header>
       <main className="max-w-7xl mx-auto p-6">
         {page.view === 'projects' && <ProjectsList navigate={navigate} />}
