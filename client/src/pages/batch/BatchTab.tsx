@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Project, Run, BatchDeployment } from '../../types';
 import * as api from '../../api';
-import { notify, confirmAction } from '../../components/feedback';
+import { notify, confirmAction, errorMessage } from '../../components/feedback';
 import { StatusBadge } from '../../components/StatusBadge';
 import { describeCron, nextCronRun, timeUntil } from '../../lib/schedule';
 import { emptyBatchForm, scheduleToCron } from './form';
@@ -56,12 +56,12 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
       });
       setShowForm(false);
       await load();
-    } catch (e: any) { notify.error('Create failed', e.message); }
+    } catch (e: any) { notify.error('Create failed', errorMessage(e)); }
     finally { setSaving(false); }
   };
 
   const act = async (fn: () => Promise<any>, label: string) => {
-    try { await fn(); await load(); } catch (e: any) { notify.error(`${label} failed`, e.message); }
+    try { await fn(); await load(); } catch (e: any) { notify.error(`${label} failed`, errorMessage(e)); }
   };
 
   const host = runs[0]?.databricks_run_url?.match(/^https?:\/\/[^/]+/)?.[0] || '';
@@ -217,12 +217,12 @@ export function BatchTab({ projectId, project, runs }: { projectId: number; proj
                       className="px-3 py-1 border rounded text-xs">{b.paused ? 'Resume' : 'Pause'}</button>
                   )}
                   {host && b.job_id && <a href={`${host}/#job/${b.job_id}`} target="_blank" rel="noopener noreferrer" className="text-foreground text-xs underline decoration-border underline-offset-2 hover:decoration-foreground py-1">Job</a>}
-                  <button onClick={async () => {
+                  <button onClick={() => { void (async () => {
                       if (await confirmAction({
                         title: `Delete ${b.name}?`, confirmLabel: 'Delete batch scoring', destructive: true,
                         body: `This deletes its scheduled job. Predictions already written to ${b.output_table} are kept.`,
-                      })) act(() => api.deleteBatchDeployment(b.id), 'Delete');
-                    }}
+                      })) await act(() => api.deleteBatchDeployment(b.id), 'Delete');
+                    })(); }}
                     className="text-muted-foreground hover:text-destructive text-sm">Delete</button>
                 </div>
               </div>

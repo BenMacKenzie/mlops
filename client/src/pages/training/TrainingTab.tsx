@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { EOL, Run, TrainingSpec } from '../../types';
 import * as api from '../../api';
-import { notify, confirmAction } from '../../components/feedback';
+import { notify, confirmAction, errorMessage } from '../../components/feedback';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FeatureSummary, FeatureBuilder } from './features';
 
@@ -38,7 +38,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       await api.updateTrainingSpec(specId, { name: next });
       reload();
     } catch (e: any) {
-      notify.error('Rename failed', e.message);
+      notify.error('Rename failed', errorMessage(e));
     }
   };
 
@@ -69,7 +69,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
     let parameters: any = null;
     if (form.parameters.trim()) {
       try { parameters = JSON.parse(form.parameters); }
-      catch (e: any) { notify.error('Parameters must be valid JSON, e.g. {"iterations": 100}', e.message); return; }
+      catch (e: any) { notify.error('Parameters must be valid JSON, e.g. {"iterations": 100}', errorMessage(e)); return; }
     }
     const splitConfig = form.split_strategy !== 'none' ? { eval_pct: parseFloat(form.eval_pct), seed: parseInt(form.seed) } : null;
     const payload = {
@@ -88,7 +88,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
         await api.createTrainingSpec(projectId, payload);
       }
     } catch (e: any) {
-      notify.error('Save failed', e.message);
+      notify.error('Save failed', errorMessage(e));
       return;
     }
     setForm(emptyForm);
@@ -123,7 +123,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       const run = await api.createSpecRun(specId);
       await api.launchSpecRun(run.id);
       reload();
-    } catch (e: any) { notify.error('Launch failed', e.message); }
+    } catch (e: any) { notify.error('Launch failed', errorMessage(e)); }
   };
 
   const registerModel = async (runId: number) => {
@@ -154,7 +154,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
       if (!await confirmAction({ title: `Delete ${spec.name}?`, confirmLabel: 'Delete spec', destructive: true, body: `${runsLine}\n${runIds.length ? describeAssets(assets, kept) : ''}${features.delete.length ? `\n\nUC features (used by nothing else):\n${features.delete.map(f => `• ${f}`).join('\n')}` : ''}${features.keep.length ? `\n\nUC features kept:\n${features.keep.map(f => `• ${f}`).join('\n')}` : ''}\n\nThe training spine is shared and kept. This can't be undone (MLflow runs are soft-deleted for 30 days).` })) return;
       await api.deleteTrainingSpec(spec.id);
       notify.success(`Deleted ${spec.name}`);
-    } catch (e: any) { notify.error('Delete failed', e.message); }
+    } catch (e: any) { notify.error('Delete failed', errorMessage(e)); }
     finally { setDeletingSpecId(null); await reload(); }
   };
 
@@ -173,7 +173,7 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
     } catch (e: any) {
       // A proxy error (e.g. 502 during a session refresh) can come back while the server is still deleting —
       // give it a moment, then reload so the list reflects what actually happened.
-      notify.error('Delete may not have finished', `${e.message}\nThe list will refresh in a few seconds.`);
+      notify.error('Delete may not have finished', `${errorMessage(e)}\nThe list will refresh in a few seconds.`);
       setTimeout(() => { reload(); }, 4000);
     }
     finally { setDeletingRunId(null); await reload(); }

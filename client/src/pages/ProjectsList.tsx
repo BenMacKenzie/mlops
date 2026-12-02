@@ -68,8 +68,7 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
                 <td className="px-4 py-3">
                   <button
                     className="text-muted-foreground hover:text-destructive text-sm"
-                    onClick={async (e) => {
-                      e.stopPropagation();
+                    onClick={(e) => { e.stopPropagation(); void (async () => {
                       if (!await confirmAction({
                         title: `Delete ${p.name}?`, confirmLabel: 'Delete project', destructive: true,
                         body: 'This removes the project and its training spines, specs, runs and deployments from this app. Endpoints, models, tables and jobs in Databricks are not deleted.',
@@ -77,7 +76,7 @@ export function ProjectsList({ navigate }: { navigate: (p: Page) => void }) {
                       try { await api.deleteProject(p.id); notify.success(`Deleted ${p.name}`); }
                       catch (err) { notify.error('Delete failed', errorMessage(err)); }
                       load();
-                    }}
+                    })(); }}
                   >Delete</button>
                 </td>
               </tr>

@@ -1,7 +1,7 @@
 import { useHashRoute } from './lib/route';
 import { ProjectDetail } from './pages/ProjectDetail';
 import { ProjectsList } from './pages/ProjectsList';
-import { FeedbackHost } from './components/feedback';
+import { FeedbackHost } from './components/FeedbackHost';
 
 // ════════════════════════════════════════════
 //  APP ROOT

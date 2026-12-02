@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import type { EOL, FeatureEntry, TrainingSpec } from '../../types';
 import * as api from '../../api';
-import { notify, confirmAction } from '../../components/feedback';
+import { notify, confirmAction, errorMessage } from '../../components/feedback';
 
 // ── Feature Summary — global include/exclude across all entries ──
 export function FeatureSummary({ spec, onChanged, locked }: {
@@ -53,7 +53,7 @@ export function FeatureSummary({ spec, onChanged, locked }: {
       await api.updateTrainingSpec(spec.id, { excluded_features: [...pending] });
       onChanged();
     } catch (err: any) {
-      notify.error('Update failed', err.message);
+      notify.error('Update failed', errorMessage(err));
     }
     setSaving(false);
   };
@@ -169,7 +169,7 @@ export function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked
       setAdding(null);
       onChanged();
     } catch (e: any) {
-      notify.error('Add failed', e.message);
+      notify.error('Add failed', errorMessage(e));
     }
   };
 
@@ -178,7 +178,7 @@ export function FeatureBuilder({ specId, eolId, eols, entries, onChanged, locked
       await api.updateTrainingSpecEntry(id, data);
       onChanged();
     } catch (e: any) {
-      notify.error('Update failed', e.message);
+      notify.error('Update failed', errorMessage(e));
     }
   };
 
@@ -461,8 +461,8 @@ function FeatureEntryEditor({ mode, featureType, entry, eolId, eols, allEntries,
       if (!form.table) { setFormError('Select a table'); return; }
       if (form.selectedFeatures.length === 0) { setFormError('Select at least one feature column'); return; }
       if (form.selectedLookupKeys.length === 0) { setFormError('Select at least one lookup key'); return; }
-      let defaults = null;
-      try { defaults = form.default_values ? JSON.parse(form.default_values) : null; }
+      let defaults: Record<string, unknown> | null = null;
+      try { defaults = form.default_values ? JSON.parse(form.default_values) as Record<string, unknown> : null; }
       catch { setFormError('Default values must be valid JSON, e.g. {"customer_age": 0}'); return; }
       onSave({
         feature_type: 'lookup',

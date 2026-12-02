@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { EOL, Run, Deployment, TrainingSpec } from '../../types';
 import * as api from '../../api';
-import { notify, confirmAction } from '../../components/feedback';
+import { notify, confirmAction, errorMessage } from '../../components/feedback';
 import { StatusBadge } from '../../components/StatusBadge';
 import { DeploymentFeatures, DeployProgress } from './DeploymentFeatures';
 import { TestEndpoint } from './TestEndpoint';
@@ -43,12 +43,12 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
 
   const deploy = async (dep: Deployment) => {
     try { await api.deployDeployment(dep.id); load(); }
-    catch (e: any) { notify.error('Deploy failed', e.message); }
+    catch (e: any) { notify.error('Deploy failed', errorMessage(e)); }
   };
 
   const updateModel = async (dep: Deployment, runId: number) => {
     try { await api.updateDeploymentEndpoint(dep.id, runId); load(); }
-    catch (e: any) { notify.error('Update failed', e.message); }
+    catch (e: any) { notify.error('Update failed', errorMessage(e)); }
   };
 
   const remove = async (dep: Deployment) => {
@@ -57,7 +57,7 @@ export function DeploymentTab({ projectId, eols, trainingSpecs, runs }: {
       body: `This deletes the serving endpoint ${dep.endpoint_name} and any online features no other deployment uses.`,
     })) return;
     try { await api.deleteDeployment(dep.id); notify.success(`Deleted ${dep.name}`); load(); }
-    catch (e: any) { notify.error('Delete failed', e.message); }
+    catch (e: any) { notify.error('Delete failed', errorMessage(e)); }
   };
 
   // EOL entity columns = inference input keys (for the test form)

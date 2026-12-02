@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Project, ModelAliases } from '../../types';
 import * as api from '../../api';
-import { notify } from '../../components/feedback';
+import { notify, errorMessage } from '../../components/feedback';
 import { qid } from './form';
 
 export function ModelAliasPicker({ modelName, value, onChange }: { modelName: string; value: string; onChange: (a: string) => void }) {
@@ -19,7 +19,7 @@ export function ModelAliasPicker({ modelName, value, onChange }: { modelName: st
       setSetting({ ...setting, open: false });
       await load();
       onChange(setting.alias);
-    } catch (e: any) { notify.error('Set alias failed', e.message); }
+    } catch (e: any) { notify.error('Set alias failed', errorMessage(e)); }
   };
 
   if (!modelName) return <select className="w-full px-3 py-2 border rounded text-sm" disabled><option>Pick a model first</option></select>;
