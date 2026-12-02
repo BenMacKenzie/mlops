@@ -2331,6 +2331,8 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
 
   const host = runs[0]?.databricks_run_url?.match(/^https?:\/\/[^/]+/)?.[0] || '';
   const cronPreview = scheduleToCron(form);
+  const batchMissing = !form.name ? 'a name' : !form.model_name ? 'a model' : !form.model_alias ? 'an alias'
+    : !form.input_sql.trim() ? (form.input_mode === 'source' ? 'a source table with every required column mapped' : 'input SQL') : '';
   const outPlaceholder = `${project.catalog}.${project.schema}.${form.name || '<name>'}_predictions`;
 
   if (loading) return <div className="text-center py-8">Loading...</div>;
@@ -2439,9 +2441,10 @@ function BatchTab({ projectId, project, runs }: { projectId: number; project: Pr
           </div>
 
           <div className="flex gap-2">
-            <button onClick={submit} disabled={saving || !form.name || !form.model_name || !form.model_alias || !form.input_sql.trim()}
+            <button onClick={submit} disabled={saving || !!batchMissing}
               className="px-4 py-2 bg-green-600 text-white rounded text-sm disabled:opacity-50">{saving ? 'Creating job…' : 'Create'}</button>
             <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-gray-200 rounded text-sm">Cancel</button>
+            {batchMissing && <span className="text-xs text-gray-500 self-center">Needs {batchMissing}</span>}
           </div>
         </div>
       )}
