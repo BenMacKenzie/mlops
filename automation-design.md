@@ -11,6 +11,21 @@ Status: **DRAFT v2 — phases A and B built (2026-12-02), C/D not started.** v2:
 - **Online endpoints:** per automation, **auto-update on promotion or manual**.
 - Champion vs challenger is compared on a **shared, time-based holdout**.
 
+**Phase C decisions (Ben, 2026-12-04):**
+1. A retrain is **registered in UC only if it beats the champion** on the operator's promotion metric. Losing
+   retrains are kept in the automation's run history (scores, window) but never become UC versions.
+2. Training window defaults to **all history before the holdout**, with a selectable period (preset rolling
+   windows such as 90 / 180 / 365 days, or a custom number of days).
+3. An automation is created **only from a registered version** (the "Automate retraining" action in Models) and
+   reuses that version's **features and hyperparameters**.
+4. Default schedule **weekly**, using the batch-scoring schedule picker (daily / weekly / custom cron).
+
+**Open:** "same hyperparameters" — recommended: freeze the champion run's *effective* parameters (including
+the tree count CV/early stopping chose, e.g. 45 for cc_fraud v10) and disable early stopping, so the 28-day
+holdout is never used for model selection. Alternative: keep the spec's settings and re-pick the tree count on a
+validation slice carved from the training window. Prerequisite either way: runs must record the parameters they
+actually used (today only MLflow has them; `app.run.parameters` is empty).
+
 ## Core approach
 
 An automation is a **scheduled Databricks job** (created by the app, run as the app SP, like batch scoring),
