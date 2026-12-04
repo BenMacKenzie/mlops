@@ -4,6 +4,7 @@ import type { EOL, Run, TrainingSpec } from '../../types';
 import * as api from '../../api';
 import { notify, confirmAction, errorMessage } from '../../components/feedback';
 import { formatScore, otherMetrics, runScore } from '../../lib/metrics';
+import { describeParams } from '../../lib/params';
 import { StatusBadge } from '../../components/StatusBadge';
 import { FeatureSummary, FeatureBuilder } from './features';
 
@@ -414,9 +415,15 @@ export function TrainingSpecTab({ projectId, eols, specs, runs, reload }: {
                     {spec.split_config && (spec.split_method === 'time_window'
                       ? <div><span className="text-muted-foreground">Holdout:</span> last {spec.split_config.holdout_days ?? 28} days{spec.split_config.window_days ? `, trained on ${spec.split_config.window_days} days before` : ''}</div>
                       : <div><span className="text-muted-foreground">Eval:</span> {spec.split_config.eval_pct}% (seed {spec.split_config.seed})</div>)}
-                    {spec.parameters && Object.keys(spec.parameters).length > 0 && (
-                      <div><span className="text-muted-foreground">Params:</span> <span className="font-mono text-xs">{JSON.stringify(spec.parameters)}</span></div>
-                    )}
+                    {(() => {
+                      const hp = describeParams(spec.parameters);
+                      return (
+                        <div className="col-span-2">
+                          <span className="text-muted-foreground">Hyperparameters:</span>{' '}
+                          <span className={hp.set ? 'font-mono text-xs' : 'text-faint'}>{hp.text}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* EOL detail — expandable */}

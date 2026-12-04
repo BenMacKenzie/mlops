@@ -20,11 +20,10 @@ Status: **DRAFT v2 — phases A and B built (2026-12-02), C/D not started.** v2:
    reuses that version's **features and hyperparameters**.
 4. Default schedule **weekly**, using the batch-scoring schedule picker (daily / weekly / custom cron).
 
-**Open:** "same hyperparameters" — recommended: freeze the champion run's *effective* parameters (including
-the tree count CV/early stopping chose, e.g. 45 for cc_fraud v10) and disable early stopping, so the 28-day
-holdout is never used for model selection. Alternative: keep the spec's settings and re-pick the tree count on a
-validation slice carved from the training window. Prerequisite either way: runs must record the parameters they
-actually used (today only MLflow has them; `app.run.parameters` is empty).
+**Hyperparameters (Ben, 2026-12-04):** only what is **explicitly set on the spec** (`spec.parameters`) is frozen
+and displayed; nothing is read back from the model. An automation copies the spec's parameters; if none are set
+(true for every cc_fraud spec today) the retrain uses the same notebook defaults as the original, so CV / early
+stopping re-pick the tree count each run.
 
 ## Core approach
 

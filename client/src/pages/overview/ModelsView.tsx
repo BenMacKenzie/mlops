@@ -6,6 +6,7 @@ import { formatScore, runScore, scoreDelta } from '../../lib/metrics';
 import type { Score } from '../../lib/metrics';
 import { linkVersions } from '../../lib/models';
 import type { VersionRow } from '../../lib/models';
+import { describeParams } from '../../lib/params';
 
 type Spec = TrainingSpec & { run_count: number };
 
@@ -77,6 +78,9 @@ export function ModelsView({ model, specs, runs, eols, deployments, batches, hos
                             <div className="text-[12.5px] text-faint">
                               {r.spine ? `${capitalize(r.spine.name)} spine` : 'Spine deleted'}, run {r.run?.id}
                               {r.run?.trigger === 'automation' && ', automated retrain'}
+                            </div>
+                            <div className="text-[12.5px] text-faint" title="Explicitly set on the training spec; an automated retrain reuses these">
+                              Hyperparameters: <span className={describeParams(r.spec.parameters).set ? 'font-mono text-muted-foreground' : ''}>{describeParams(r.spec.parameters).text}</span>
                             </div>
                           </>
                         ) : (
