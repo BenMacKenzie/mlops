@@ -525,6 +525,8 @@ appkit.server.extend((app) => {
          WHERE id=$6 RETURNING *`,
         [name, sql_definition, label_column, entity_columns, timestamp_column, req.params.id]
       );
+      // Automations are linked to the spine (not a copy): push the new SQL into their jobs.
+      await resetAutomationsForEol(req, req.params.id);
       res.json(result.rows[0]);
     } catch (e: any) {
       res.status(500).json({ error: e.message });
@@ -2058,6 +2060,279 @@ appkit.server.extend((app) => {
       }
       await db.query('DELETE FROM app.batch_deployment WHERE id = $1', [b.id]);
       res.json({ ok: true, output_table_kept: b.output_table });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  // ════════════════════════════════════════════
+  //  AUTOMATED RETRAINING (automation-design.md, phase C)
+  // ════════════════════════════════════════════
+  // An automation is a scheduled two-task Databricks job: `train` runs train_standard.py with a time-window split
+  // (same features + explicitly-set hyperparameters as the source version's spec), `compare` (retrain_compare.py)
+  // scores challenger and @champion on the same holdout and registers the challenger only if it wins. Every
+  // parameter is baked into the job, so it runs without the app; the app syncs finished runs into app.run
+  // (trigger='automation') when the Automation section is read.
+  const PROMOTION_METRICS: Record<string, string[]> = { classification: ['auc', 'accuracy', 'f1'], regression: ['rmse', 'r2'] };
+  const projectModelName = (p: any) => `${p.catalog}.${p.schema}.${ucModelName(p.model_name || p.name)}`;
+
+  async function automationJobSettings(req: any, a: any) {
+    const project = (await db.query('SELECT * FROM app.project WHERE id = $1', [a.project_id])).rows[0];
+    const spec = (await db.query('SELECT * FROM app.training_spec WHERE id = $1', [a.training_spec_id])).rows[0];
+    if (!spec) throw Object.assign(new Error('The training spec this automation retrains no longer exists'), { status: 400 });
+    const eol = (await db.query('SELECT * FROM app.entity_observation_label WHERE id = $1', [spec.eol_id])).rows[0];
+    if (!eol) throw Object.assign(new Error(`Spec "${spec.name}" has no training spine`), { status: 400 });
+    const entries = (await db.query('SELECT * FROM app.feature_entry WHERE training_spec_id = $1 ORDER BY id', [spec.id])).rows;
+    const { featureEntries, tsCol } = await buildFvEntries(req, entries, eol);
+    const entityColumns = Array.isArray(eol.entity_columns)
+      ? eol.entity_columns : (eol.entity_columns || '').replace(/^\{|\}$/g, '').split(',').filter(Boolean);
+
+    const userName = await getUsername(req);
+    const dir = `/Workspace/Users/${userName}/.mlops`;
+    for (const nb of ['train_standard.py', 'retrain_compare.py']) {
+      await uploadNotebook(req, path.resolve(import.meta.dirname || '.', '..', 'notebooks', nb), `${dir}/${stripPyExt(nb)}`);
+    }
+    const slug = `${spec.name}`.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    const table = (kind: string) => `${project.catalog}.${project.schema}.${slug}_auto${a.id}_${kind}_{{job.run_id}}`;
+    const splitConfig: any = { holdout_days: a.holdout_days || 28, ...(a.window_days ? { window_days: a.window_days } : {}) };
+    return {
+      name: `mlops-retrain-${project.name}-${a.name}`,
+      max_concurrent_runs: 1,
+      tasks: [
+        {
+          task_key: 'train',
+          notebook_task: {
+            notebook_path: `${dir}/train_standard`,
+            base_parameters: {
+              eol_sql: eol.sql_definition,
+              label_column: eol.label_column || '',
+              entity_columns_json: JSON.stringify(entityColumns),
+              feature_entries_json: JSON.stringify(featureEntries),
+              excluded_features_json: JSON.stringify(spec.excluded_features || []),
+              task_type: spec.task_type || 'classification',
+              parameters_json: JSON.stringify(spec.parameters || {}),   // explicitly-set hyperparameters only
+              catalog: project.catalog,
+              schema: project.schema,
+              experiment_name: project.name,
+              timeseries_column: tsCol,
+              split_method: 'time_window',
+              split_config_json: JSON.stringify(splitConfig),
+              training_table_name: table('train'),
+              eval_table_name: table('holdout'),
+            },
+          },
+          environment_key: 'Default',
+        },
+        {
+          task_key: 'compare',
+          depends_on: [{ task_key: 'train' }],
+          notebook_task: {
+            notebook_path: `${dir}/retrain_compare`,
+            base_parameters: {
+              model_name: projectModelName(project),
+              task_type: spec.task_type || 'classification',
+              label_column: eol.label_column || '',
+              promotion_metric: a.promotion_metric,
+              promotion_margin: String(a.promotion_margin ?? 0),
+              promotion: a.promotion,
+              train_task_key: 'train',
+            },
+          },
+          environment_key: 'Default',
+        },
+      ],
+      environments: [{ environment_key: 'Default', spec: { client: '1', dependencies: ['databricks-feature-engineering>=0.18.0'] } }],
+      schedule: { quartz_cron_expression: a.cron_expression, timezone_id: a.timezone_id || 'UTC', pause_status: a._pause || 'UNPAUSED' },
+    };
+  }
+
+  function validateAutomationBody(b: any, taskType: string) {
+    if (!b.name || !String(b.name).trim()) return 'name is required';
+    if (!b.promotion_metric) return 'Choose the metric used to decide promotion';
+    if (!(PROMOTION_METRICS[taskType] || []).includes(String(b.promotion_metric))) {
+      return `promotion_metric must be one of ${(PROMOTION_METRICS[taskType] || []).join(', ')} for a ${taskType} model`;
+    }
+    const h = Number(b.holdout_days ?? 28);
+    if (!Number.isInteger(h) || h < 1) return 'holdout_days must be a whole number of days, 1 or more';
+    if (b.window_days != null && b.window_days !== '' && (!Number.isInteger(Number(b.window_days)) || Number(b.window_days) < 1)) {
+      return 'window_days must be a whole number of days, or empty for all history';
+    }
+    if (b.promotion_margin != null && (!Number.isFinite(Number(b.promotion_margin)) || Number(b.promotion_margin) < 0)) return 'promotion_margin must be 0 or more';
+    if (b.promotion && !['manual', 'auto'].includes(b.promotion)) return "promotion must be 'manual' or 'auto'";
+    if (!b.cron_expression || String(b.cron_expression).trim().split(/\s+/).length < 6) return 'cron_expression must be a Quartz cron (6-7 fields)';
+    return null;
+  }
+
+  // Pull finished automation job runs into app.run (idempotent: keyed by automation_id + job run_id).
+  async function syncAutomationRuns(req: any, a: any) {
+    if (!a.job_id) return { active: [] as any[] };
+    const list = await databricksApi(req, 'GET', `jobs/runs/list?job_id=${a.job_id}&limit=20&expand_tasks=true`);
+    if (list.error_code) throw new Error(list.message);
+    const host = process.env.DATABRICKS_HOST || '';
+    const active: any[] = [];
+    const project = (await db.query('SELECT * FROM app.project WHERE id = $1', [a.project_id])).rows[0];
+    for (const r of list.runs || []) {
+      const life = r.state?.life_cycle_state;
+      const url = `${host}/#job/${a.job_id}/run/${r.run_id}`;
+      if (!['TERMINATED', 'INTERNAL_ERROR', 'SKIPPED'].includes(life)) {
+        active.push({ run_id: r.run_id, state: life, start_time: r.start_time ? new Date(r.start_time).toISOString() : null, url });
+        continue;
+      }
+      const seen = await db.query('SELECT 1 FROM app.run WHERE automation_id = $1 AND run_id = $2', [a.id, r.run_id]);
+      if (seen.rows.length) continue;
+      const task = (k: string) => (r.tasks || []).find((t: any) => t.task_key === k);
+      const output = async (t: any) => (t?.run_id ? databricksApi(req, 'GET', `jobs/runs/get-output?run_id=${t.run_id}`).catch(() => null) : null);
+      const [trainOut, compareOut] = [await output(task('train')), await output(task('compare'))];
+      const parse = (o: any) => { try { return JSON.parse(o?.notebook_output?.result || 'null'); } catch { return null; } };
+      const compare = parse(compareOut);
+      const train = compare?.train || parse(trainOut);
+      const ok = r.state?.result_state === 'SUCCESS' && compare?.status === 'SUCCESS';
+      const error = ok ? null : String(compareOut?.error || trainOut?.error || r.state?.state_message || r.state?.result_state || 'Failed').slice(0, 2000);
+      let experimentId: string | null = null;
+      if (train?.mlflow_run_id) {
+        const mr = await databricksApi(req, 'GET', `mlflow/runs/get?run_id=${train.mlflow_run_id}`, undefined, 'api/2.0').catch(() => null);
+        experimentId = mr?.run?.info?.experiment_id || null;
+      }
+      const cmp = compare?.comparison || null;
+      // job_id stays NULL on purpose: run deletion deletes a run's job, and this job is the automation itself.
+      await db.query(
+        `INSERT INTO app.run (project_id, training_spec_id, trigger, automation_id, run_id, status, error_message,
+           mlflow_run_id, mlflow_experiment_id, eval_metrics, training_table, eval_table, model_name, model_version,
+           train_start, train_end, holdout_start, holdout_end, comparison, databricks_run_url, started_at, ended_at)
+         VALUES ($1,$2,'automation',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+        [a.project_id, a.training_spec_id, a.id, r.run_id, ok ? 'SUCCESS' : 'FAILED', error,
+          train?.mlflow_run_id || null, experimentId, train?.metrics ? JSON.stringify(train.metrics) : null,
+          train?.training_table || null, train?.eval_table || null,
+          cmp?.registered_version ? projectModelName(project) : null, cmp?.registered_version || null,
+          train?.train_start || null, train?.train_end || null, train?.holdout_start || null, train?.holdout_end || null,
+          cmp ? JSON.stringify(cmp) : null, url,
+          r.start_time ? new Date(r.start_time) : null, r.end_time ? new Date(r.end_time) : null]
+      );
+    }
+    return { active };
+  }
+
+  async function automationLive(req: any, a: any) {
+    const live: any = { ...a, paused: null, active_runs: [], job_error: null };
+    if (!a.job_id) return live;
+    const job = await databricksApi(req, 'GET', `jobs/get?job_id=${a.job_id}`);
+    if (job.error_code) { live.job_error = job.message; return live; }
+    live.paused = job.settings?.schedule?.pause_status === 'PAUSED';
+    try { live.active_runs = (await syncAutomationRuns(req, a)).active; }
+    catch (e: any) { live.job_error = `Couldn't read run history: ${e.message}`; }
+    return live;
+  }
+
+  // Re-push job settings (e.g. after the spine's SQL changed, so the automation stays linked to it).
+  async function resetAutomationJob(req: any, a: any) {
+    if (!a.job_id) return;
+    const job = await databricksApi(req, 'GET', `jobs/get?job_id=${a.job_id}`);
+    const pause = job.settings?.schedule?.pause_status || 'UNPAUSED';
+    const r = await databricksApi(req, 'POST', 'jobs/reset', { job_id: a.job_id, new_settings: await automationJobSettings(req, { ...a, _pause: pause }) });
+    if (r.error_code) throw new Error(`Job update failed: ${r.message}`);
+  }
+  async function resetAutomationsForEol(req: any, eolId: number | string) {
+    const rows = (await db.query(
+      `SELECT a.* FROM app.automation a JOIN app.training_spec s ON s.id = a.training_spec_id WHERE s.eol_id = $1`, [eolId])).rows;
+    for (const a of rows) {
+      try { await resetAutomationJob(req, a); }
+      catch (e: any) { console.warn(`[automation] couldn't refresh ${a.name} after spine change: ${e.message}`); }
+    }
+  }
+
+  app.get('/api/projects/:projectId/automations', async (req, res) => {
+    try {
+      const rows = (await db.query('SELECT * FROM app.automation WHERE project_id = $1 ORDER BY id DESC', [req.params.projectId])).rows;
+      const out = [];
+      for (const a of rows) out.push(await automationLive(req, a));   // sequential: each reads the Jobs API
+      res.json(out);
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  app.post('/api/projects/:projectId/automations', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const projectId = Number(req.params.projectId);
+      const spec = (await db.query('SELECT * FROM app.training_spec WHERE id = $1 AND project_id = $2', [b.training_spec_id, projectId])).rows[0];
+      if (!spec) { res.status(400).json({ error: 'Automate from a registered version whose training spec is in this project' }); return; }
+      const bad = validateAutomationBody(b, spec.task_type || 'classification');
+      if (bad) { res.status(400).json({ error: bad }); return; }
+      const row = (await db.query(
+        `INSERT INTO app.automation (project_id, training_spec_id, source_version, name, window_days, holdout_days,
+           promotion_metric, promotion_margin, promotion, cron_expression, timezone_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [projectId, spec.id, b.source_version || null, String(b.name).trim(), b.window_days ? Number(b.window_days) : null,
+          Number(b.holdout_days ?? 28), b.promotion_metric, Number(b.promotion_margin ?? 0), b.promotion || 'manual',
+          String(b.cron_expression).trim(), b.timezone_id || 'UTC']
+      )).rows[0];
+      try {
+        const created = await databricksApi(req, 'POST', 'jobs/create', await automationJobSettings(req, { ...row, _pause: b.paused ? 'PAUSED' : 'UNPAUSED' }));
+        if (created.error_code) throw new Error(`Job create failed: ${created.message}`);
+        await db.query('UPDATE app.automation SET job_id = $1 WHERE id = $2', [created.job_id, row.id]);
+        row.job_id = created.job_id;
+      } catch (e) {
+        await db.query('DELETE FROM app.automation WHERE id = $1', [row.id]);
+        throw e;
+      }
+      res.status(201).json(await automationLive(req, row));
+    } catch (e: any) { res.status(e.status || 500).json({ error: e.message }); }
+  });
+
+  // Edit window / holdout / promotion / schedule → jobs/reset (keeps pause state).
+  app.put('/api/automations/:id', async (req, res) => {
+    try {
+      const a = (await db.query('SELECT * FROM app.automation WHERE id = $1', [req.params.id])).rows[0];
+      if (!a) { res.status(404).json({ error: 'Not found' }); return; }
+      const spec = (await db.query('SELECT task_type FROM app.training_spec WHERE id = $1', [a.training_spec_id])).rows[0];
+      const merged = { ...a, ...req.body };
+      const bad = validateAutomationBody(merged, spec?.task_type || 'classification');
+      if (bad) { res.status(400).json({ error: bad }); return; }
+      const row = (await db.query(
+        `UPDATE app.automation SET name=$1, window_days=$2, holdout_days=$3, promotion_metric=$4, promotion_margin=$5,
+           promotion=$6, cron_expression=$7, timezone_id=$8 WHERE id=$9 RETURNING *`,
+        [String(merged.name).trim(), merged.window_days ? Number(merged.window_days) : null, Number(merged.holdout_days ?? 28),
+          merged.promotion_metric, Number(merged.promotion_margin ?? 0), merged.promotion || 'manual',
+          String(merged.cron_expression).trim(), merged.timezone_id || 'UTC', a.id]
+      )).rows[0];
+      await resetAutomationJob(req, row);
+      res.json(await automationLive(req, row));
+    } catch (e: any) { res.status(e.status || 500).json({ error: e.message }); }
+  });
+
+  app.post('/api/automations/:id/run-now', async (req, res) => {
+    try {
+      const a = (await db.query('SELECT * FROM app.automation WHERE id = $1', [req.params.id])).rows[0];
+      if (!a?.job_id) { res.status(404).json({ error: 'Not found' }); return; }
+      const r = await databricksApi(req, 'POST', 'jobs/run-now', { job_id: a.job_id });
+      if (r.error_code) throw new Error(r.message);
+      res.json({ run_id: r.run_id });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  async function setAutomationPause(req: any, res: any, pause: boolean) {
+    try {
+      const a = (await db.query('SELECT * FROM app.automation WHERE id = $1', [req.params.id])).rows[0];
+      if (!a?.job_id) { res.status(404).json({ error: 'Not found' }); return; }
+      const r = await databricksApi(req, 'POST', 'jobs/update', {
+        job_id: a.job_id,
+        new_settings: { schedule: { quartz_cron_expression: a.cron_expression, timezone_id: a.timezone_id || 'UTC', pause_status: pause ? 'PAUSED' : 'UNPAUSED' } },
+      });
+      if (r.error_code) throw new Error(r.message);
+      res.json(await automationLive(req, a));
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  }
+  app.post('/api/automations/:id/pause', (req, res) => setAutomationPause(req, res, true));
+  app.post('/api/automations/:id/resume', (req, res) => setAutomationPause(req, res, false));
+
+  // Deletes the automation and its job. Its retrain runs, their MLflow runs and any versions it registered are kept.
+  app.delete('/api/automations/:id', async (req, res) => {
+    try {
+      const a = (await db.query('SELECT * FROM app.automation WHERE id = $1', [req.params.id])).rows[0];
+      if (!a) { res.json({ ok: true }); return; }
+      if (a.job_id) {
+        const r = await databricksApi(req, 'POST', 'jobs/delete', { job_id: a.job_id });
+        if (r?.error_code && r.error_code !== 'RESOURCE_DOES_NOT_EXIST') throw new Error(`Job delete failed: ${r.message}`);
+      }
+      await db.query('DELETE FROM app.automation WHERE id = $1', [a.id]);
+      res.json({ ok: true });
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 

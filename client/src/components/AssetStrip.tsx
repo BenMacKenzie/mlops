@@ -23,7 +23,7 @@ export function AssetStrip({ assets, current, onSelect }: {
   return (
     <nav
       aria-label="Project contents"
-      className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border bg-border sm:grid-cols-3 lg:grid-cols-5"
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border bg-border sm:grid-cols-3 lg:grid-cols-6"
     >
       {assets.map((a) => {
         const selected = a.tab === current;
@@ -33,7 +33,7 @@ export function AssetStrip({ assets, current, onSelect }: {
             onClick={() => onSelect(a.tab)}
             aria-current={selected ? 'page' : undefined}
             title={a.hint}
-            className={`flex min-w-0 flex-col items-start gap-0.5 bg-card last:col-span-2 lg:last:col-span-1 px-[18px] pb-[18px] pt-4 text-left hover:bg-subtle
+            className={`flex min-w-0 flex-col items-start gap-0.5 bg-card px-[18px] pb-[18px] pt-4 text-left hover:bg-subtle
               ${selected ? 'shadow-[inset_0_-2px_0_var(--primary)]' : ''}`}
           >
             <span className="flex w-full items-center justify-between gap-2 text-[13px] text-muted-foreground">
@@ -43,7 +43,7 @@ export function AssetStrip({ assets, current, onSelect }: {
             {a.value !== null
               ? <span className="mt-1.5 text-[22px] font-semibold tracking-tight tabular-nums">{a.value}</span>
               : <span className="mt-2.5 text-base font-medium text-faint">None yet</span>}
-            <span className="w-full truncate text-[13px] text-muted-foreground">{a.detail}</span>
+            <span className="w-full truncate text-[13px] text-muted-foreground" title={a.detail}>{a.detail}</span>
           </button>
         );
       })}

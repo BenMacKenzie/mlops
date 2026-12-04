@@ -312,7 +312,22 @@ import catboost
 from catboost import Pool, CatBoostClassifier, CatBoostRegressor
 
 # No dropna (see train_cv.py): CatBoost handles missing numerics; keep every persisted row.
-pdf_train = train_df.toPandas().drop(columns=key_columns, errors="ignore")
+pdf_train_all = train_df.toPandas()
+
+# Early stopping needs a validation set. For random/temporal splits it is the eval set (as before). For
+# time_window the eval set is the holdout that champion vs challenger are compared on, so early stopping must
+# NOT see it: use the most recent 10% of the training window instead, and touch the holdout only for scoring.
+stop_pdf = None
+if split_method == "time_window":
+    pdf_train_all = pdf_train_all.sort_values(timeseries_column, kind="mergesort").reset_index(drop=True)
+    n_stop = max(1, int(round(len(pdf_train_all) * 0.10)))
+    if len(pdf_train_all) - n_stop < 1:
+        raise ValueError(f"Only {len(pdf_train_all)} training rows before the holdout: too few to train and early-stop.")
+    stop_pdf = pdf_train_all.iloc[-n_stop:].drop(columns=key_columns, errors="ignore")
+    pdf_train_all = pdf_train_all.iloc[:-n_stop]
+    print(f"Early stopping on the latest {n_stop} training rows; fitting on {len(pdf_train_all)}")
+
+pdf_train = pdf_train_all.drop(columns=key_columns, errors="ignore")
 y_train = pdf_train.pop(label_column)
 X_train = pdf_train
 
@@ -320,12 +335,18 @@ pdf_eval = eval_df.toPandas().drop(columns=key_columns, errors="ignore")
 y_eval = pdf_eval.pop(label_column)
 X_eval = pdf_eval
 
+if stop_pdf is not None:
+    y_stop = stop_pdf.pop(label_column)
+    X_stop = stop_pdf
+
 # Categorical = string/object columns only (see train_cv.py: a numeric column trained as a
 # CatBoost cat_feature breaks serving when the feature store returns it as a float).
 cat_features = [col for col in X_train.columns if X_train.dtypes[col] == 'object']
 for c in cat_features:  # missing → "" to match the serving wrapper (astype(str) alone gives "nan")
     X_train[c] = X_train[c].fillna("").astype(str)
     X_eval[c] = X_eval[c].fillna("").astype(str)
+    if stop_pdf is not None:
+        X_stop[c] = X_stop[c].fillna("").astype(str)
 
 if task_type == "regression":
     base_params = {'loss_function': 'RMSE', 'eval_metric': 'RMSE'}
@@ -342,7 +363,13 @@ params = {
     **user_params,
 }
 
-eval_pool = Pool(X_eval, y_eval, cat_features=cat_features)
+if stop_pdf is not None:
+    # AUC is undefined on a single-class slice; early-stop on Logloss then (selection only, not the reported score).
+    if task_type != "regression" and y_stop.nunique() < 2 and 'eval_metric' not in user_params:
+        params['eval_metric'] = 'Logloss'
+    eval_pool = Pool(X_stop, y_stop, cat_features=cat_features)   # early stopping only
+else:
+    eval_pool = Pool(X_eval, y_eval, cat_features=cat_features)
 
 if task_type == "regression":
     model = CatBoostRegressor(**params)
@@ -435,7 +462,7 @@ with mlflow.start_run() as run:
 
 # COMMAND ----------
 
-dbutils.notebook.exit(json.dumps({
+_result = {
     "status": "SUCCESS",
     "mlflow_run_id": run.info.run_id,
     "metrics": eval_metrics,
@@ -448,4 +475,10 @@ dbutils.notebook.exit(json.dumps({
     "train_end": train_end.isoformat() if train_end else None,
     "holdout_start": holdout_start.isoformat() if holdout_start else None,
     "holdout_end": holdout_end.isoformat() if holdout_end else None,
-}))
+}
+# In a multi-task job (automated retraining) the next task reads this via task values.
+try:
+    dbutils.jobs.taskValues.set(key="result", value=json.dumps(_result))
+except Exception as e:  # not running as a job task
+    print(f"(task values not set: {e})")
+dbutils.notebook.exit(json.dumps(_result))

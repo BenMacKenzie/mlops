@@ -14,7 +14,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const LINK = 'text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground';
 
 /** Registered models (Unity Catalog versions only) plus what's in production right now. */
-export function ModelsView({ model, specs, runs, eols, deployments, batches, host, onOpen }: {
+export function ModelsView({ model, specs, runs, eols, deployments, batches, host, onOpen, onAutomate }: {
   model: ProjectModelVersions | null;   // null = still loading
   specs: Spec[];
   runs: Run[];
@@ -23,6 +23,7 @@ export function ModelsView({ model, specs, runs, eols, deployments, batches, hos
   batches: BatchDeployment[] | null;
   host: string;
   onOpen: (tab: string) => void;
+  onAutomate: (version: number) => void;   // open the Automation form with this version
 }) {
   const rows = linkVersions({ model, runs, specs, eols, deployments, batches });
   const labels = new Set(rows.flatMap((r) => (r.score ? [r.score.label] : [])));
@@ -105,6 +106,9 @@ export function ModelsView({ model, specs, runs, eols, deployments, batches, hos
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3.5 py-3 text-right align-top text-[13px]">
+                        {r.spec && (
+                          <button className={`mr-3 ${LINK}`} onClick={() => onAutomate(r.mv.version)}>Automate retraining</button>
+                        )}
                         {host && r.run?.mlflow_experiment_id && (
                           <a className={LINK} target="_blank" rel="noopener noreferrer"
                             href={r.mv.mlflow_run_id ? `${host}/ml/experiments/${r.run.mlflow_experiment_id}/runs/${r.mv.mlflow_run_id}` : `${host}/ml/experiments/${r.run.mlflow_experiment_id}`}

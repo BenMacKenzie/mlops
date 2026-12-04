@@ -83,6 +83,8 @@ export interface Run {
   train_end: string | null;
   holdout_start: string | null;
   holdout_end: string | null;
+  automation_id?: number | null;
+  comparison?: RetrainComparison | null;   // automated retrains: challenger vs champion on the shared holdout
 }
 
 export interface Deployment {
@@ -178,3 +180,42 @@ export interface ProjectModelVersions {
   exists: boolean;               // false until the first version is registered
   versions: ModelVersion[];
 }
+
+// Outcome of an automated retrain (notebooks/retrain_compare.py), stored on the run.
+export interface RetrainComparison {
+  metric: string;                      // operator's promotion metric: auc | accuracy | f1 | rmse | r2
+  margin: number;
+  higher_is_better: boolean;
+  challenger: Record<string, number>;  // all holdout metrics
+  champion: { version: number; metrics: Record<string, number> | null; error: string | null } | null;
+  delta: number | null;                // challenger minus champion, in the metric's "better" direction
+  outcome: 'registered' | 'promoted' | 'kept_champion' | 'not_comparable';
+  registered_version: number | null;
+  promoted: boolean;
+  holdout_rows: number;
+}
+
+export interface Automation {
+  id: number;
+  project_id: number;
+  training_spec_id: number | null;
+  source_version: number | null;
+  name: string;
+  window_days: number | null;          // null = all history before the holdout
+  holdout_days: number;
+  promotion_metric: string;
+  promotion_margin: number;
+  promotion: 'manual' | 'auto';
+  endpoint_policy: 'manual' | 'auto_update';
+  cron_expression: string;
+  timezone_id: string;
+  job_id: number | null;
+  created_at: string | null;
+  // live from the Jobs API
+  paused: boolean | null;
+  active_runs: { run_id: number; state: string; start_time: string | null; url: string }[];
+  job_error: string | null;
+}
+
+export type AutomationInput = Pick<Automation, 'name' | 'window_days' | 'holdout_days' | 'promotion_metric' | 'promotion_margin' | 'promotion' | 'cron_expression' | 'timezone_id'>
+  & { training_spec_id?: number; source_version?: number; paused?: boolean };

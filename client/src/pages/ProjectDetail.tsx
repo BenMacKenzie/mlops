@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Button } from '@databricks/appkit-ui/react';
-import type { Project, EOL, Run, TrainingSpec, Deployment, BatchDeployment, ProjectModelVersions } from '../types';
+import type { Project, EOL, Run, TrainingSpec, Deployment, BatchDeployment, ProjectModelVersions, Automation } from '../types';
 import * as api from '../api';
 import type { Page } from '../lib/route';
-import { describeCron } from '../lib/schedule';
+import { describeCron, nextCronRun, timeUntil } from '../lib/schedule';
 import { formatScore } from '../lib/metrics';
 import { linkVersions } from '../lib/models';
 import { notify, errorMessage } from '../components/feedback';
@@ -14,6 +14,7 @@ import { DeploymentTab } from './online/DeploymentTab';
 import { EOLsTab } from './spines/SpinesTab';
 import { TrainingSpecTab } from './training/TrainingTab';
 import { ModelsView } from './overview/ModelsView';
+import { AutomationTab } from './automation/AutomationTab';
 
 type Spec = TrainingSpec & { run_count: number; locked?: boolean };
 
@@ -34,6 +35,8 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
   const [deployments, setDeployments] = useState<Deployment[] | null>(null);
   const [batches, setBatches] = useState<BatchDeployment[] | null>(null);
   const [model, setModel] = useState<ProjectModelVersions | null>(null);   // UC versions of the project's model
+  const [automations, setAutomations] = useState<Automation[] | null>(null);
+  const [automateFrom, setAutomateFrom] = useState<number | null>(null);    // version picked in Models → Automation form
 
   const load = useCallback(async () => {
     const [p, e, ts, sr] = await Promise.all([
@@ -48,6 +51,7 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
   const loadProduction = useCallback(() => {
     api.getDeployments(projectId).then(setDeployments).catch(() => setDeployments([]));
     api.getBatchDeployments(projectId).then(setBatches).catch(() => setBatches([]));
+    api.getAutomations(projectId).then(setAutomations).catch(() => setAutomations([]));
     api.getModelVersions(projectId).then(setModel).catch((e) => {
       notify.error("Couldn't load registered models", errorMessage(e));
       setModel({ model_name: '', exists: false, versions: [] });
@@ -61,8 +65,8 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
 
   const host = specRuns.find((r) => r.databricks_run_url)?.databricks_run_url?.match(/^https?:\/\/[^/]+/)?.[0] ?? '';
   const assets = useMemo(
-    () => buildAssets({ eols, specs: trainingSpecs, runs: specRuns, deployments, batches, model }),
-    [eols, trainingSpecs, specRuns, deployments, batches, model],
+    () => buildAssets({ eols, specs: trainingSpecs, runs: specRuns, deployments, batches, model, automations }),
+    [eols, trainingSpecs, specRuns, deployments, batches, model, automations],
   );
 
   if (!project) return <div className="py-8 text-center text-muted-foreground">Loading…</div>;
@@ -94,21 +98,29 @@ export function ProjectDetail({ projectId, tab, navigate }: { projectId: number;
 
       {tab === 'overview' && (
         <ModelsView model={model} specs={trainingSpecs} runs={specRuns} eols={eols}
-          deployments={deployments} batches={batches} host={host} onOpen={open} />
+          deployments={deployments} batches={batches} host={host} onOpen={open}
+          onAutomate={(v) => { setAutomateFrom(v); open('automation'); }} />
       )}
       {tab === 'eols' && <EOLsTab projectId={projectId} eols={eols} reload={load} />}
       {tab === 'training' && <TrainingSpecTab projectId={projectId} eols={eols} specs={trainingSpecs} runs={specRuns} reload={load} />}
       {tab === 'deployment' && <DeploymentTab projectId={projectId} eols={eols} trainingSpecs={trainingSpecs} runs={specRuns} />}
       {tab === 'batch' && <BatchTab projectId={projectId} project={project} runs={specRuns} />}
+      {tab === 'automation' && (
+        <AutomationTab projectId={projectId} model={model} specs={trainingSpecs} runs={specRuns} eols={eols}
+          deployments={deployments} batches={batches}
+          preselectVersion={automateFrom} onPreselectUsed={() => setAutomateFrom(null)}
+          reload={load} onModelsChanged={loadProduction} />
+      )}
     </div>
   );
 }
 
 // ── What the strip says about each part of the project ──
-function buildAssets({ eols, specs, runs, deployments, batches, model }: {
+function buildAssets({ eols, specs, runs, deployments, batches, model, automations }: {
   eols: EOL[]; specs: Spec[]; runs: Run[];
   deployments: Deployment[] | null; batches: BatchDeployment[] | null;
   model: ProjectModelVersions | null;
+  automations: Automation[] | null;
 }): Asset[] {
   const failed = runs.filter((r) => r.status === 'FAILED').length;
   const running = runs.filter((r) => r.status === 'RUNNING').length;
@@ -175,6 +187,25 @@ function buildAssets({ eols, specs, runs, deployments, batches, model }: {
         : batches.some((b) => b.job_error) ? 'bad'
         : batches.some((b) => b.paused) ? 'warn' : 'live',
       toneLabel: !batches?.length ? 'None yet' : batches.some((b) => b.job_error) ? 'A job has an error' : batches.some((b) => b.paused) ? 'Paused' : 'Scheduled',
+    },
+    {
+      tab: 'automation', title: 'Automation',
+      value: automations?.length ? String(automations.length) : null,
+      detail: automations === null ? 'Checking…'
+        : automations.length === 0 ? 'Retrain a winning model'
+        : automations.some((a) => a.active_runs.length) ? 'Retraining now'
+        : (() => {
+          const active = automations.filter((a) => !a.paused);
+          const nexts = active.map((a) => nextCronRun(a.cron_expression, a.timezone_id)).filter((d): d is Date => !!d).sort((x, y) => x.getTime() - y.getTime());
+          if (!active.length) return 'All paused';
+          return `${active.length} active${nexts[0] ? `, next run ${timeUntil(nexts[0])}` : ''}`;
+        })(),
+      tone: !automations?.length ? 'idle'
+        : automations.some((a) => a.job_error) ? 'bad'
+        : automations.some((a) => a.active_runs.length) ? 'info'
+        : automations.every((a) => a.paused) ? 'warn' : 'live',
+      toneLabel: !automations?.length ? 'None yet' : automations.some((a) => a.job_error) ? 'A job has an error' : automations.every((a) => a.paused) ? 'Paused' : 'Scheduled',
+      hint: 'Scheduled retraining of a registered model on newer data',
     },
   ];
 }
