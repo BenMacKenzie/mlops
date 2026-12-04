@@ -51,8 +51,16 @@ timeseries_column = dbutils.widgets.get("timeseries_column")
 
 eval_pct = split_config.get("eval_pct", 20) / 100.0
 seed = split_config.get("seed", 42)
+# time_window: hold out the last `holdout_days` of the spine (anchored on its LATEST record, not today:
+# the newest data can lag the run date), train on what came before (optionally only `window_days` of it).
+holdout_days = int(split_config.get("holdout_days") or 28)
+window_days = int(split_config["window_days"]) if split_config.get("window_days") else None
 
-print(f"Task type: {task_type}, Split: {split_method} (eval {eval_pct*100}%)")
+if split_method == "time_window":
+    print(f"Task type: {task_type}, Split: time_window (holdout last {holdout_days}d, "
+          f"train window {f'{window_days}d' if window_days else 'all history'})")
+else:
+    print(f"Task type: {task_type}, Split: {split_method} (eval {eval_pct*100}%)")
 
 # COMMAND ----------
 
@@ -228,15 +236,39 @@ from pyspark.sql.window import Window
 # two table writes; a key hash gives the same, disjoint, exhaustive assignment on every recompute.
 key_cols = [c for c in list(entity_columns) + [timeseries_column] if c and c in full_df.columns] or full_df.columns
 row_hash = F.xxhash64(*[F.col(c) for c in key_cols], F.lit(seed))
-if split_method == "temporal" and timeseries_column in full_df.columns:
-    # Latest observations go to eval (no future leakage); the hash breaks timestamp ties.
-    split_window = Window.orderBy(F.col(timeseries_column), row_hash)
+
+# Window boundaries (time_window only); reported back to the app on exit.
+train_start = train_end = holdout_start = holdout_end = None
+
+if split_method == "time_window":
+    from datetime import timedelta
+    if not timeseries_column or timeseries_column not in full_df.columns:
+        raise ValueError("Time-window split needs the spine's timestamp column, "
+                         f"but '{timeseries_column}' is not in the training data.")
+    ts = F.col(timeseries_column).cast("timestamp")
+    holdout_end = full_df.agg(F.max(ts)).first()[0]          # latest record in the spine
+    if holdout_end is None:
+        raise ValueError("The spine returned no rows with a timestamp, so there is nothing to split.")
+    holdout_start = holdout_end - timedelta(days=holdout_days)
+    train_end = holdout_start
+    train_start = train_end - timedelta(days=window_days) if window_days else None
+    # Literal boundaries (not recomputed per action), so both table writes see the same split.
+    eval_df = full_df.where(ts >= F.lit(holdout_start))
+    train_cond = ts < F.lit(train_end)
+    if train_start is not None:
+        train_cond = train_cond & (ts >= F.lit(train_start))
+    train_df = full_df.where(train_cond)
+    print(f"Holdout: {holdout_start} .. {holdout_end}; train: {train_start or 'start of data'} .. {train_end} (exclusive)")
 else:
-    # Random split stratified on the label: rank within each class so proportions are preserved.
-    split_window = Window.partitionBy(label_column).orderBy(row_hash)
-assigned = full_df.withColumn("_rank", F.percent_rank().over(split_window))
-train_df = assigned.where(F.col("_rank") < 1 - eval_pct).drop("_rank")
-eval_df = assigned.where(F.col("_rank") >= 1 - eval_pct).drop("_rank")
+    if split_method == "temporal" and timeseries_column in full_df.columns:
+        # Latest observations go to eval (no future leakage); the hash breaks timestamp ties.
+        split_window = Window.orderBy(F.col(timeseries_column), row_hash)
+    else:
+        # Random split stratified on the label: rank within each class so proportions are preserved.
+        split_window = Window.partitionBy(label_column).orderBy(row_hash)
+    assigned = full_df.withColumn("_rank", F.percent_rank().over(split_window))
+    train_df = assigned.where(F.col("_rank") < 1 - eval_pct).drop("_rank")
+    eval_df = assigned.where(F.col("_rank") >= 1 - eval_pct).drop("_rank")
 
 # COMMAND ----------
 
@@ -256,6 +288,19 @@ eval_df = spark.table(eval_table_name)
 train_count, eval_count = train_df.count(), eval_df.count()
 print(f"Written: {training_table_name} ({train_count}), {eval_table_name} ({eval_count})")
 
+if split_method == "time_window":
+    # Fail early with a reason the app can show, rather than a cryptic error inside model fitting/scoring.
+    if eval_count == 0:
+        raise ValueError(f"The holdout (last {holdout_days} days of the spine) has no rows.")
+    if train_count == 0:
+        raise ValueError(f"No training rows before the holdout start ({holdout_start}). "
+                         "Shorten the holdout or widen the training window.")
+    if task_type == "classification":
+        eval_classes = eval_df.select(label_column).distinct().count()
+        if eval_classes < 2:
+            raise ValueError(f"The holdout (last {holdout_days} days) contains only one class of '{label_column}', "
+                             "so AUC can't be computed. Use a longer holdout.")
+
 # COMMAND ----------
 
 # MAGIC %md
@@ -267,7 +312,22 @@ import catboost
 from catboost import Pool, CatBoostClassifier, CatBoostRegressor
 
 # No dropna (see train_cv.py): CatBoost handles missing numerics; keep every persisted row.
-pdf_train = train_df.toPandas().drop(columns=key_columns, errors="ignore")
+pdf_train_all = train_df.toPandas()
+
+# Early stopping needs a validation set. For random/temporal splits it is the eval set (as before). For
+# time_window the eval set is the holdout that champion vs challenger are compared on, so early stopping must
+# NOT see it: use the most recent 10% of the training window instead, and touch the holdout only for scoring.
+stop_pdf = None
+if split_method == "time_window":
+    pdf_train_all = pdf_train_all.sort_values(timeseries_column, kind="mergesort").reset_index(drop=True)
+    n_stop = max(1, int(round(len(pdf_train_all) * 0.10)))
+    if len(pdf_train_all) - n_stop < 1:
+        raise ValueError(f"Only {len(pdf_train_all)} training rows before the holdout: too few to train and early-stop.")
+    stop_pdf = pdf_train_all.iloc[-n_stop:].drop(columns=key_columns, errors="ignore")
+    pdf_train_all = pdf_train_all.iloc[:-n_stop]
+    print(f"Early stopping on the latest {n_stop} training rows; fitting on {len(pdf_train_all)}")
+
+pdf_train = pdf_train_all.drop(columns=key_columns, errors="ignore")
 y_train = pdf_train.pop(label_column)
 X_train = pdf_train
 
@@ -275,12 +335,18 @@ pdf_eval = eval_df.toPandas().drop(columns=key_columns, errors="ignore")
 y_eval = pdf_eval.pop(label_column)
 X_eval = pdf_eval
 
+if stop_pdf is not None:
+    y_stop = stop_pdf.pop(label_column)
+    X_stop = stop_pdf
+
 # Categorical = string/object columns only (see train_cv.py: a numeric column trained as a
 # CatBoost cat_feature breaks serving when the feature store returns it as a float).
 cat_features = [col for col in X_train.columns if X_train.dtypes[col] == 'object']
 for c in cat_features:  # missing → "" to match the serving wrapper (astype(str) alone gives "nan")
     X_train[c] = X_train[c].fillna("").astype(str)
     X_eval[c] = X_eval[c].fillna("").astype(str)
+    if stop_pdf is not None:
+        X_stop[c] = X_stop[c].fillna("").astype(str)
 
 if task_type == "regression":
     base_params = {'loss_function': 'RMSE', 'eval_metric': 'RMSE'}
@@ -297,7 +363,13 @@ params = {
     **user_params,
 }
 
-eval_pool = Pool(X_eval, y_eval, cat_features=cat_features)
+if stop_pdf is not None:
+    # AUC is undefined on a single-class slice; early-stop on Logloss then (selection only, not the reported score).
+    if task_type != "regression" and y_stop.nunique() < 2 and 'eval_metric' not in user_params:
+        params['eval_metric'] = 'Logloss'
+    eval_pool = Pool(X_stop, y_stop, cat_features=cat_features)   # early stopping only
+else:
+    eval_pool = Pool(X_eval, y_eval, cat_features=cat_features)
 
 if task_type == "regression":
     model = CatBoostRegressor(**params)
@@ -364,6 +436,14 @@ class ReorderModel(mlflow.pyfunc.PythonModel):
 with mlflow.start_run() as run:
     mlflow.log_metrics(eval_metrics)
     mlflow.log_params({k: str(v) for k, v in params.items()})
+    split_tags = {"split_method": split_method, "train_count": str(train_count), "eval_count": str(eval_count)}
+    if split_method == "time_window":
+        split_tags.update({
+            "holdout_days": str(holdout_days), "window_days": str(window_days or "all"),
+            "train_start": str(train_start or ""), "train_end": str(train_end),
+            "holdout_start": str(holdout_start), "holdout_end": str(holdout_end),
+        })
+    mlflow.set_tags(split_tags)
 
     # Do NOT pass input_example here. fe.log_model deliberately strips the input schema
     # from the RAW (inner) model's signature — the feature store feeds it the RESOLVED
@@ -382,7 +462,7 @@ with mlflow.start_run() as run:
 
 # COMMAND ----------
 
-dbutils.notebook.exit(json.dumps({
+_result = {
     "status": "SUCCESS",
     "mlflow_run_id": run.info.run_id,
     "metrics": eval_metrics,
@@ -390,4 +470,15 @@ dbutils.notebook.exit(json.dumps({
     "eval_table": eval_table_name,
     "train_count": train_count,
     "eval_count": eval_count,
-}))
+    # time_window split boundaries (null for other split methods)
+    "train_start": train_start.isoformat() if train_start else None,
+    "train_end": train_end.isoformat() if train_end else None,
+    "holdout_start": holdout_start.isoformat() if holdout_start else None,
+    "holdout_end": holdout_end.isoformat() if holdout_end else None,
+}
+# In a multi-task job (automated retraining) the next task reads this via task values.
+try:
+    dbutils.jobs.taskValues.set(key="result", value=json.dumps(_result))
+except Exception as e:  # not running as a job task
+    print(f"(task values not set: {e})")
+dbutils.notebook.exit(json.dumps(_result))

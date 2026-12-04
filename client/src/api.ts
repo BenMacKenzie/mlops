@@ -1,4 +1,4 @@
-import type { Project, EOL, FeatureEntry, Run, Deployment, TrainingSpec, DeploymentFeature, BatchDeployment, ModelAliases } from './types';
+import type { Project, EOL, FeatureEntry, Run, Deployment, TrainingSpec, DeploymentFeature, BatchDeployment, ModelAliases, ProjectModelVersions, Automation, AutomationInput } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -161,7 +161,23 @@ export type BatchRequirements = {
 };
 export const getBatchRequirements = (projectId: number, model: string) =>
   request<BatchRequirements>(`/api/projects/${projectId}/batch-requirements?model=${encodeURIComponent(model)}`);
+export const getModelVersions = (projectId: number) =>
+  request<ProjectModelVersions>(`/api/projects/${projectId}/model-versions`);
 export const getModelAliases = (name: string) =>
   request<ModelAliases>(`/api/models/aliases?name=${encodeURIComponent(name)}`);
 export const setModelAlias = (name: string, alias: string, version: number) =>
   request<{ alias: string; version: number }>(`/api/models/aliases`, { method: 'PUT', body: JSON.stringify({ name, alias, version }) });
+
+// ── Automated retraining ──
+export const getAutomations = (projectId: number) =>
+  request<Automation[]>(`/api/projects/${projectId}/automations`);
+export const createAutomation = (projectId: number, data: AutomationInput) =>
+  request<Automation>(`/api/projects/${projectId}/automations`, { method: 'POST', body: JSON.stringify(data) });
+export const updateAutomation = (id: number, data: Partial<AutomationInput>) =>
+  request<Automation>(`/api/automations/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const runAutomationNow = (id: number) =>
+  request<{ run_id: number }>(`/api/automations/${id}/run-now`, { method: 'POST' });
+export const pauseAutomation = (id: number) => request<Automation>(`/api/automations/${id}/pause`, { method: 'POST' });
+export const resumeAutomation = (id: number) => request<Automation>(`/api/automations/${id}/resume`, { method: 'POST' });
+export const deleteAutomation = (id: number) =>
+  request<{ ok: boolean }>(`/api/automations/${id}`, { method: 'DELETE' });

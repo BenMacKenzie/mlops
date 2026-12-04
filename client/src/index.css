@@ -1,122 +1,96 @@
 @import "@databricks/appkit-ui/styles.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
-/* Force light mode — override AppKit dark theme */
-html, body, #root {
-  background-color: #f9fafb !important;
-  color: #111827 !important;
-  -webkit-text-fill-color: #111827 !important;
-  color-scheme: light !important;
-}
-
-*, *::before, *::after {
-  color: inherit;
-  -webkit-text-fill-color: inherit;
-}
-
-::selection {
-  background-color: #3b82f6 !important;
-  color: white !important;
-  -webkit-text-fill-color: white !important;
-}
-
-select, input, textarea {
-  background-color: white !important;
-  color: black !important;
-  -webkit-text-fill-color: black !important;
-}
-
-select option {
-  background-color: white !important;
-  color: black !important;
-}
-
-select:disabled, input:disabled, textarea:disabled {
-  background-color: #f3f4f6 !important;
-  color: #6b7280 !important;
-  -webkit-text-fill-color: #6b7280 !important;
-}
-
-label {
-  color: black !important;
-}
-
+/*
+  MLOps Manager theme.
+  Light only: <html class="light"> opts out of AppKit's prefers-color-scheme dark block.
+  One accent (lava) for primary actions and the current selection; green = live,
+  amber = needs attention, blue = in progress.
+*/
 :root {
-  /* --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --success: oklch(0.603 0.135 166.892);
-  --success-foreground: oklch(1 0 0);
-  --warning: oklch(0.795 0.157 78.748);
-  --warning-foreground: oklch(0.199 0.027 238.732);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.21 0.006 285.885);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.705 0.015 286.067); */
+  --radius: 0.5rem;
+
+  --background: #F6F7F9;          /* paper */
+  --foreground: #17202B;          /* ink */
+  --card: #FFFFFF;
+  --card-foreground: #17202B;
+  --popover: #FFFFFF;
+  --popover-foreground: #17202B;
+
+  --primary: #E8422A;             /* lava */
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #D23A23;
+  --secondary: #ECEEF2;
+  --secondary-foreground: #17202B;
+  --muted: #ECEEF2;
+  --muted-foreground: #5C6878;    /* slate */
+  --faint: #8A94A3;
+  --subtle: #FAFBFC;
+  --accent: #ECEEF2;
+  --accent-foreground: #17202B;
+
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --danger-soft: #FDECEA;
+  --live: #138A5E;
+  --live-soft: #E3F4EC;
+  --warn: #A06A17;
+  --warn-soft: #FBF1DF;
+  --info: #2B5FD9;
+  --info-soft: #E8EEFC;
+
+  --border: #DDE1E7;
+  --input: #CED4DC;
+  --ring: #E8422A;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* --background: oklch(0.141 0.005 285.823);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.21 0.006 285.885);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.21 0.006 285.885);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.92 0.004 286.32);
-    --primary-foreground: oklch(0.21 0.006 285.885);
-    --secondary: oklch(0.274 0.006 286.033);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.274 0.006 286.033);
-    --muted-foreground: oklch(0.705 0.015 286.067);
-    --accent: oklch(0.274 0.006 286.033);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --destructive-foreground: oklch(0.985 0 0);
-    --success: oklch(0.67 0.12 167);
-    --success-foreground: oklch(1 0 0);
-    --warning: oklch(0.83 0.165 85);
-    --warning-foreground: oklch(0.199 0.027 238.732);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.552 0.016 285.938);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.21 0.006 285.885);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.274 0.006 286.033);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.552 0.016 285.938); */
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-primary-hover: var(--primary-hover);
+  --color-faint: var(--faint);
+  --color-subtle: var(--subtle);
+  --color-danger-soft: var(--danger-soft);
+  --color-live: var(--live);
+  --color-live-soft: var(--live-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    background-color: var(--background);
+    color: var(--foreground);
   }
+  /* Metrics, versions, counts line up in columns */
+  td, dd, .num { font-variant-numeric: tabular-nums; }
+  .font-mono { font-size: 0.92em; }
+
+  input, select, textarea {
+    background-color: var(--card);
+    border-color: var(--input);
+  }
+  input:disabled, select:disabled, textarea:disabled {
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+  }
+  /* AppKit's heading scale is sized for marketing pages; this app is a dense tool */
+  h1, h2, h3, h4, h5, h6 { letter-spacing: -0.01em; }
+  h1 { font-size: 26px; line-height: 1.25; }
+  h2 { font-size: 18px; line-height: 1.35; }
+  h3 { font-size: 15px; line-height: 1.4; }
+  h4, h5, h6 { font-size: 14px; line-height: 1.4; }
+  p { line-height: 1.5; }
+  ::selection { background-color: color-mix(in srgb, var(--primary) 22%, transparent); }
 }

@@ -69,6 +69,13 @@ ALTER TABLE app.run ADD COLUMN IF NOT EXISTS training_table VARCHAR(255);
 ALTER TABLE app.run ADD COLUMN IF NOT EXISTS eval_table VARCHAR(255);
 ALTER TABLE app.run ADD COLUMN IF NOT EXISTS test_table VARCHAR(255);
 ALTER TABLE app.run ALTER COLUMN dataset_id DROP NOT NULL;
+-- Automation groundwork (automation-design.md, phase A): experiment vs automated retrain, and the
+-- time window a run trained/held out on (null for runs that didn't use a time-window split).
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS trigger VARCHAR(16) NOT NULL DEFAULT 'experiment';
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS train_start TIMESTAMP;
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS train_end TIMESTAMP;
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS holdout_start TIMESTAMP;
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS holdout_end TIMESTAMP;
 CREATE TABLE IF NOT EXISTS app.online_table (
   id BIGSERIAL PRIMARY KEY, project_id BIGINT NOT NULL REFERENCES app.project(id) ON DELETE CASCADE,
   source_table VARCHAR(255) NOT NULL, online_table_name VARCHAR(255) NOT NULL,
@@ -164,3 +171,30 @@ CREATE TABLE IF NOT EXISTS app.batch_deployment (
   job_id BIGINT,
   created_at TIMESTAMP DEFAULT NOW()
 );
+
+-- Automated retraining (automation-design.md, phase C): a scheduled Databricks job (notebooks/retrain.py) that
+-- retrains a registered version's spec (same features, same explicitly-set hyperparameters) on a time window of
+-- its spine, scores challenger and current @champion on the same holdout (last holdout_days before the spine's
+-- newest record), and registers the challenger only if it beats the champion on promotion_metric by
+-- >= promotion_margin. Promotion (moving @champion) is manual unless promotion = 'auto'.
+CREATE TABLE IF NOT EXISTS app.automation (
+  id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT NOT NULL REFERENCES app.project(id) ON DELETE CASCADE,
+  training_spec_id BIGINT REFERENCES app.training_spec(id) ON DELETE SET NULL,
+  source_version INTEGER,                       -- UC version it was created from (for display)
+  name VARCHAR(255) NOT NULL,
+  window_days INTEGER,                          -- null = all history before the holdout
+  holdout_days INTEGER NOT NULL DEFAULT 28,
+  promotion_metric VARCHAR(32) NOT NULL,        -- auc | accuracy | f1 | rmse | r2
+  promotion_margin DOUBLE PRECISION NOT NULL DEFAULT 0,
+  promotion VARCHAR(16) NOT NULL DEFAULT 'manual',          -- manual | auto
+  endpoint_policy VARCHAR(16) NOT NULL DEFAULT 'manual',    -- manual | auto_update (phase D)
+  deployment_id BIGINT REFERENCES app.deployment(id) ON DELETE SET NULL,
+  cron_expression VARCHAR(255) NOT NULL,
+  timezone_id VARCHAR(64) NOT NULL DEFAULT 'UTC',
+  job_id BIGINT,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS automation_id BIGINT REFERENCES app.automation(id) ON DELETE SET NULL;
+-- {metric, margin, challenger: {metrics}, champion: {version, metrics}, outcome, registered_version, promoted}
+ALTER TABLE app.run ADD COLUMN IF NOT EXISTS comparison JSONB;
