@@ -34,6 +34,8 @@ export function DeploymentFeatures({ dep }: { dep: Deployment }) {
   const freshest = times.sort().pop() || null;
   const paused = features.filter(f => f.pipeline_state === 'PAUSED').length;
   const missing = features.filter(f => f.pipeline_state === 'MISSING').length;
+  // Status check failed (expired token, permissions, throttling): we don't know, which is not the same as missing.
+  const unchecked = features.filter(f => f.live_error);
 
   // One line per feature type: "Aggregations: daily at 00:00 UTC (auto), next in 5h".
   const groups: { label: string; type: string }[] = [
@@ -44,7 +46,9 @@ export function DeploymentFeatures({ dep }: { dep: Deployment }) {
   const summary = groups.map(g => {
     const fs = features.filter(f => f.feature_type === g.type);
     if (fs.length === 0) return null;
-    const descs = [...new Set(fs.map(f => describeSchedule(f.schedule)))];
+    const known = fs.filter(f => !f.live_error);
+    const descs = [...new Set(known.map(f => describeSchedule(f.schedule)))];
+    if (known.length < fs.length) descs.push(known.length ? `couldn't check ${fs.length - known.length}` : "couldn't check");
     const crons = fs.map(f => f.schedule).filter((x): x is Extract<FeatureSchedule, { kind: 'cron' }> => x?.kind === 'cron');
     const next = crons.map(c => nextCronRun(c.cron_expression, c.timezone_id)).filter(Boolean).sort((a, b) => a!.getTime() - b!.getTime())[0];
     return { label: g.label, text: descs.join(' / '), next };
@@ -70,7 +74,17 @@ export function DeploymentFeatures({ dep }: { dep: Deployment }) {
           </div>
         ))}
         {paused > 0 && <div className="text-warn">{paused} feature pipeline(s) paused</div>}
-        {missing > 0 && <div className="text-destructive">{missing} feature(s) no longer materialized online — click Deploy to restore</div>}
+        {unchecked.length > 0 && (
+          <div className="text-warn" title={unchecked[0].live_error}>
+            Couldn&apos;t check the online status of {unchecked.length === features.length ? 'these features' : `${unchecked.length} feature${unchecked.length === 1 ? '' : 's'}`}
+            {unchecked[0].live_error ? ` (${unchecked[0].live_error})` : ''}. Click Refresh to try again; this doesn&apos;t mean they&apos;re missing.
+          </div>
+        )}
+        {missing > 0 && (
+          <div className="text-destructive">
+            {missing} feature{missing === 1 ? ' is' : 's are'} no longer materialized online, so the endpoint can&apos;t look {missing === 1 ? 'it' : 'them'} up. Click Deploy to restore.
+          </div>
+        )}
       </div>
       {open && (
         <table className="w-full text-left text-xs mt-2">
@@ -86,7 +100,10 @@ export function DeploymentFeatures({ dep }: { dep: Deployment }) {
                   {f.online_table ? f.online_table.split('.').pop() : <span className="text-faint">computed at serving</span>}
                 </td>
                 <td className="py-1 text-muted-foreground" title={f.schedule?.kind === 'cron' ? `${f.schedule.cron_expression} (${f.schedule.timezone_id}, ${f.schedule.mode || 'MANUAL'})` : ''}>
-                  {describeSchedule(f.schedule)}{f.pipeline_state === 'PAUSED' && <span className="text-warn"> · paused</span>}
+                  {f.live_error
+                    ? <span className="text-warn" title={f.live_error}>couldn&apos;t check</span>
+                    : <>{describeSchedule(f.schedule)}{f.pipeline_state === 'MISSING' && <span className="text-destructive"> · missing</span>}</>}
+                  {f.pipeline_state === 'PAUSED' && <span className="text-warn"> · paused</span>}
                 </td>
                 <td className="py-1 text-muted-foreground" title={f.last_materialization_time || ''}>
                   {f.online_table ? timeAgo(f.last_materialization_time) : '—'}

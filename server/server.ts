@@ -1499,43 +1499,92 @@ appkit.server.extend((app) => {
     catch (e: any) { if (!res.headersSent) res.status(500).json({ error: e.message }); }
   });
 
-  // The features a deployment serves from (registry rows), enriched LIVE from the feature-engineering API
-  // with each online materialization's actual schedule — so "Auto" can be shown as what it resolved to
-  // (e.g. DERIVED cron "0 0 0 * * ?" = daily 00:00 UTC) — plus pipeline state and last materialization.
-  async function deploymentFeaturesLive(req: any, depId: number | string) {
-    const rows = (await db.query(
-      'SELECT * FROM app.deployment_feature WHERE deployment_id = $1 ORDER BY feature_type, feature_full_name', [depId]
-    )).rows;
-    return Promise.all(rows.map(async (r: any) => {
-      if (!r.online_table) return { ...r, schedule: { kind: 'on_request' }, pipeline_state: null };
+  // The features a deployment serves from (registry rows), enriched from the feature-engineering API with each
+  // online materialization's actual schedule — so "Auto" can be shown as what it resolved to (e.g. DERIVED cron
+  // "0 0 0 * * ?" = daily 00:00 UTC) — plus pipeline state and last materialization.
+  //
+  // The API takes one feature per call and is throttled (RESOURCE_EXHAUSTED). Firing every feature at once on each
+  // page load / poll / Refresh tripped it, and the error used to read as "no longer materialized — click Deploy".
+  // So: cache each feature's answer for 60s, check features one at a time, retry throttled calls with backoff,
+  // fall back to the last good answer if it still fails, and share one in-flight check per deployment.
+  type MfAnswer = { mf: any | null };   // mf null = API answered and there is no online copy (MISSING)
+  const MF_TTL_MS = 60_000;
+  const mfCache = new Map<string, { at: number; answer: MfAnswer }>();
+  const featuresInFlight = new Map<string, Promise<any[]>>();
+  const isThrottled = (out: any) => out?.error_code === 'RESOURCE_EXHAUSTED' || out?.error_code === 429 || out?.error_code === 'TOO_MANY_REQUESTS';
+  const apiErrorText = (out: any) => [out?.error_code, out?.message || out?.error].filter(Boolean).join(': ');
+
+  async function materializedFeature(req: any, featureName: string, onlineTable: string, force = false): Promise<MfAnswer> {
+    const key = `${featureName}|${onlineTable}`;
+    const cached = mfCache.get(key);
+    if (!force && cached && Date.now() - cached.at < MF_TTL_MS) return cached.answer;
+    let lastError = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 700 * 2 ** (attempt - 1)));   // 0.7s, 1.4s
+      let out: any;
       try {
-        const out = await databricksApi(req, 'GET',
-          `feature-engineering/materialized-features?feature_name=${encodeURIComponent(r.feature_full_name)}`, undefined, 'api/2.0');
-        const mf = (out.materialized_features || []).find((m: any) => m.table_name === r.online_table);
-        if (!mf) return { ...r, schedule: null, pipeline_state: 'MISSING' };
-        const cron = mf.cron_schedule_trigger;
-        const schedule = cron
-          ? { kind: 'cron', cron_expression: cron.cron_expression, timezone_id: cron.timezone_id || 'UTC', mode: cron.mode }
-          : mf.table_trigger ? { kind: 'table_trigger' } : null;
-        const last = mf.last_materialization_time || r.last_materialization_time;
-        if (mf.last_materialization_time && mf.last_materialization_time !== r.last_materialization_time) {
-          await db.query('UPDATE app.deployment_feature SET last_materialization_time = $1 WHERE deployment_id = $2 AND feature_full_name = $3',
-            [mf.last_materialization_time, depId, r.feature_full_name]);
-        }
-        return { ...r, last_materialization_time: last, schedule, pipeline_state: mf.pipeline_schedule_state || null };
-      } catch (e: any) {
-        return { ...r, schedule: null, pipeline_state: null, live_error: String(e.message).slice(0, 200) };
+        out = await databricksApi(req, 'GET',
+          `feature-engineering/materialized-features?feature_name=${encodeURIComponent(featureName)}`, undefined, 'api/2.0');
+      } catch (e: any) { lastError = String(e.message); continue; }
+      // An API error (expired token, permission, throttling) comes back as an error body, not a throw.
+      if (out?.error_code || (!out?.materialized_features && (out?.message || out?.error))) {
+        lastError = apiErrorText(out);
+        if (isThrottled(out)) continue;   // worth retrying
+        break;                            // auth/permission: retrying won't help
       }
-    }));
+      const answer: MfAnswer = { mf: (out.materialized_features || []).find((m: any) => m.table_name === onlineTable) ?? null };
+      mfCache.set(key, { at: Date.now(), answer });
+      return answer;
+    }
+    if (cached) {
+      console.warn(`[deployment-features] ${featureName}: ${lastError} — using the answer from ${Math.round((Date.now() - cached.at) / 1000)}s ago`);
+      return cached.answer;
+    }
+    throw new Error(lastError || 'status check failed');
+  }
+
+  function deploymentFeaturesLive(req: any, depId: number | string, force = false): Promise<any[]> {
+    const k = String(depId);
+    const running = featuresInFlight.get(k);
+    if (running) return running;
+    const p = (async () => {
+      const rows = (await db.query(
+        'SELECT * FROM app.deployment_feature WHERE deployment_id = $1 ORDER BY feature_type, feature_full_name', [depId]
+      )).rows;
+      const out: any[] = [];
+      for (const r of rows) {   // one at a time: bursts are what get throttled
+        if (!r.online_table) { out.push({ ...r, schedule: { kind: 'on_request' }, pipeline_state: null }); continue; }
+        try {
+          const { mf } = await materializedFeature(req, r.feature_full_name, r.online_table, force);
+          if (!mf) { out.push({ ...r, schedule: null, pipeline_state: 'MISSING' }); continue; }
+          const cron = mf.cron_schedule_trigger;
+          const schedule = cron
+            ? { kind: 'cron', cron_expression: cron.cron_expression, timezone_id: cron.timezone_id || 'UTC', mode: cron.mode }
+            : mf.table_trigger ? { kind: 'table_trigger' } : null;
+          const last = mf.last_materialization_time || r.last_materialization_time;
+          if (mf.last_materialization_time && mf.last_materialization_time !== r.last_materialization_time) {
+            await db.query('UPDATE app.deployment_feature SET last_materialization_time = $1 WHERE deployment_id = $2 AND feature_full_name = $3',
+              [mf.last_materialization_time, depId, r.feature_full_name]);
+          }
+          out.push({ ...r, last_materialization_time: last, schedule, pipeline_state: mf.pipeline_schedule_state || null });
+        } catch (e: any) {
+          console.warn(`[deployment-features] status check failed for ${r.feature_full_name}: ${e.message}`);
+          out.push({ ...r, schedule: null, pipeline_state: null, live_error: String(e.message).slice(0, 200) });
+        }
+      }
+      return out;
+    })().finally(() => featuresInFlight.delete(k));
+    featuresInFlight.set(k, p);
+    return p;
   }
 
   app.get('/api/deployments/:id/features', async (req, res) => {
     try { res.json(await deploymentFeaturesLive(req, req.params.id)); }
     catch (e: any) { res.status(500).json({ error: e.message }); }
   });
-  // Kept for the Refresh button: the read is live now, so refresh = re-read.
+  // The Refresh button: skip the 60s cache (still one call at a time, with retry and last-good fallback).
   app.post('/api/deployments/:id/features/refresh', async (req, res) => {
-    try { res.json(await deploymentFeaturesLive(req, req.params.id)); }
+    try { res.json(await deploymentFeaturesLive(req, req.params.id, true)); }
     catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
